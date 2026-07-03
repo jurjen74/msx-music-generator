@@ -1,4 +1,4 @@
-import { MMLPlayer, parseChannel } from "./player.js";
+import { MMLPlayer, parseChannel, loopPointSeconds } from "./player.js";
 import { buildVGM } from "./vgm.js";
 import { VGMPlayer } from "./vgmplay.js";
 import { buildOPLLfromMML, OPLL_INSTRUMENTS, DEFAULT_INSTRUMENTS } from "./vgm-opll.js";
@@ -9,6 +9,15 @@ const STYLES = [
   "Cheerful / overworld", "Boss fight", "Title screen", "Game over", "Fanfare / victory",
 ];
 const KEYS = ["C major", "A minor", "G major", "D minor", "F major", "E minor"];
+
+// Seed sentences for the example-prompt chips (chip label -> starter prompt).
+const EXAMPLE_SEEDS = {
+  "Boss fight": "Intense boss battle theme, driving and relentless, loops.",
+  "Mysterious / cave": "Mysterious underground cave, slow, eerie and atmospheric.",
+  "Cheerful / overworld": "Bright, cheerful overworld theme, bouncy and looping.",
+  "Title screen": "Grand title-screen theme with a memorable main motif.",
+  "Fanfare / victory": "Short, triumphant victory fanfare.",
+};
 
 const $ = (id) => document.getElementById(id);
 const player = new MMLPlayer();
@@ -26,6 +35,41 @@ const instOptions = OPLL_INSTRUMENTS.map((n, i) => (i === 0 ? "" : `<option valu
   $(id).value = String(DEFAULT_INSTRUMENTS[c]);
 });
 
+// ── Theme ──────────────────────────────────────────────────────────────────
+function applyTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  $("themeToggle").textContent = t === "light" ? "☀️" : "🌙";
+}
+let theme = localStorage.getItem("msx-theme") || "dark";
+applyTheme(theme);
+$("themeToggle").addEventListener("click", () => {
+  theme = theme === "light" ? "dark" : "light";
+  localStorage.setItem("msx-theme", theme);
+  applyTheme(theme);
+});
+
+// ── Toasts ─────────────────────────────────────────────────────────────────
+function toast(msg) {
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  $("toasts").appendChild(el);
+  setTimeout(() => {
+    el.classList.add("out");
+    setTimeout(() => el.remove(), 300);
+  }, 2200);
+}
+
+// Animated "…Ns" elapsed counter on a busy button. Returns a stop function.
+function startBtnTimer(btn, label) {
+  const t0 = Date.now();
+  btn.textContent = `${label} 0s`;
+  const id = setInterval(() => {
+    btn.textContent = `${label} ${Math.round((Date.now() - t0) / 1000)}s`;
+  }, 1000);
+  return () => clearInterval(id);
+}
+
 function isMSXMusic() {
   return $("chip").value === "MSX-Music";
 }
@@ -33,7 +77,13 @@ function getInstruments() {
   return [Number($("instA").value), Number($("instB").value), Number($("instC").value)];
 }
 function updateChipUI() {
-  $("instRow").classList.toggle("hidden", !isMSXMusic());
+  const fm = isMSXMusic();
+  $("instRow").classList.toggle("hidden", !fm);
+  // FM can't be auditioned by the in-browser PSG .vgm player — disable that
+  // button (with a hint) rather than letting it error on click.
+  const pv = $("playVgm");
+  pv.disabled = fm;
+  pv.title = fm ? "FM can't preview in-browser — use ▶ Preview (MML), then export and play in MSXgl / openMSX." : "";
 }
 $("chip").addEventListener("change", updateChipUI);
 updateChipUI();
@@ -52,18 +102,100 @@ function setError(msg) {
   el.classList.remove("hidden");
 }
 
+// ── Transport (playhead + VU meter) ─────────────────────────────────────────
+let activePlayer = null, activeAnalyser = null, activeBuf = null;
+let playStart = 0, playCycle = 0, rafId = 0, transportOn = false, accentColor = "#6ea8fe";
+
+function fmtTime(s) {
+  s = Math.max(0, s);
+  const m = Math.floor(s / 60);
+  const r = Math.floor(s % 60);
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
+
+function drawVU() {
+  const cv = $("vu");
+  const ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  let level = 0;
+  if (activeAnalyser) {
+    try {
+      activeAnalyser.getByteTimeDomainData(activeBuf);
+      let sum = 0;
+      for (let i = 0; i < activeBuf.length; i++) { const v = (activeBuf[i] - 128) / 128; sum += v * v; }
+      level = Math.sqrt(sum / activeBuf.length);
+    } catch { activeAnalyser = null; }
+  }
+  const bars = 7, gap = 2;
+  const bw = (W - (bars - 1) * gap) / bars;
+  const lit = Math.round(Math.min(1, level * 3.4) * bars);
+  for (let i = 0; i < bars; i++) {
+    const h = 3 + (i / (bars - 1)) * (H - 4);
+    ctx.fillStyle = i < lit ? accentColor : "rgba(128,128,128,0.18)";
+    ctx.fillRect(i * (bw + gap), H - h, bw, h);
+  }
+}
+
+function tickTransport() {
+  rafId = 0;
+  if (!transportOn) return;
+  const elapsed = (performance.now() - playStart) / 1000;
+  const pos = playCycle > 0 ? elapsed % playCycle : 0;
+  const pct = playCycle > 0 ? (pos / playCycle) * 100 : 0;
+  $("trackFill").style.width = pct + "%";
+  $("playhead").style.left = pct + "%";
+  $("time").textContent = `${fmtTime(pos)} / ${fmtTime(playCycle)}`;
+  drawVU();
+  rafId = requestAnimationFrame(tickTransport);
+}
+
+function startTransport(pl, cycle, label, loopChannels) {
+  activePlayer = pl;
+  playStart = performance.now();
+  playCycle = cycle;
+  accentColor = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#6ea8fe";
+
+  // Loop-point marker (intro plays once, body loops) — only for the MML preview.
+  const lp = loopChannels ? loopPointSeconds(loopChannels, current.tempo) : 0;
+  const mark = $("trackLoop");
+  if (lp > 0.01 && cycle > 0) { mark.style.left = (lp / cycle) * 100 + "%"; mark.classList.remove("hidden"); }
+  else mark.classList.add("hidden");
+
+  // VU: tap the player's master bus with an analyser (analysis-only, no audio path change).
+  activeAnalyser = null; activeBuf = null;
+  try {
+    if (pl.ctx && pl.master) {
+      const an = pl.ctx.createAnalyser();
+      an.fftSize = 256;
+      pl.master.connect(an);
+      activeAnalyser = an;
+      activeBuf = new Uint8Array(an.fftSize);
+    }
+  } catch { /* analyser optional */ }
+
+  $("transport").classList.remove("hidden");
+  transportOn = true;
+  setPlaying(true, label);
+  if (!rafId) rafId = requestAnimationFrame(tickTransport);
+}
+
 function setPlaying(on, label) {
   $("play").disabled = on;
-  $("playVgm").disabled = on;
-  $("stop").disabled = !on;
+  $("playVgm").disabled = on || isMSXMusic();
   const chip = $("loopState");
-  chip.textContent = on ? `${label} — looping…` : "looping…";
-  chip.classList.toggle("hidden", !on);
+  if (on && label) { chip.textContent = `▶ ${label}`; chip.classList.remove("hidden"); }
+  else chip.classList.add("hidden");
 }
 
 function stopAll() {
   player.stop();
   vgmPlayer.stop();
+  transportOn = false;
+  activePlayer = null;
+  activeAnalyser = null;
+  if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  $("transport").classList.add("hidden");
   setPlaying(false);
 }
 
@@ -78,12 +210,29 @@ function currentParams() {
   };
 }
 
+// ── MML syntax coloring (matches the channel chips) ─────────────────────────
+function escapeHtml(s) {
+  return s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+function colorizeMML(text) {
+  return text.split("\n").map((line) => {
+    if (/^\s*;/.test(line)) return `<span class="cmt">${escapeHtml(line)}</span>`;
+    const m = line.match(/^([ABCD]):(.*)$/);
+    if (m) {
+      const cls = { A: "ca", B: "cb", C: "cc", D: "cd" }[m[1]];
+      return `<span class="${cls}"><span class="k">${m[1]}:</span>${escapeHtml(m[2])}</span>`;
+    }
+    if (/^t\d/.test(line)) return `<span class="dim">${escapeHtml(line)}</span>`;
+    return escapeHtml(line);
+  }).join("\n");
+}
+
 async function improve() {
   setError("");
   const btn = $("improve");
   const old = btn.textContent;
   btn.disabled = true;
-  btn.textContent = "✨ Improving…";
+  const stopTimer = startBtnTimer(btn, "✨ Improving…");
   try {
     const res = await fetch("/api/improve-prompt", {
       method: "POST",
@@ -99,6 +248,7 @@ async function improve() {
   } catch (e) {
     setError("Couldn't improve the prompt: " + e.message);
   } finally {
+    stopTimer();
     btn.disabled = false;
     btn.textContent = old;
   }
@@ -109,7 +259,15 @@ async function generate() {
   stopAll();
   const btn = $("generate");
   btn.disabled = true;
-  btn.textContent = "Composing…";
+  const stopTimer = startBtnTimer(btn, "Composing…");
+
+  // Reveal the result card in a loading state (skeleton + hidden content).
+  const hadResult = !!current;
+  $("result").classList.remove("hidden");
+  $("skeleton").classList.remove("hidden");
+  ["mml", "note", "syncInfo"].forEach((id) => $(id).classList.add("hidden"));
+  $("drumChip").classList.add("hidden");
+  $("loopState").classList.add("hidden");
 
   try {
     const res = await fetch("/api/generate", {
@@ -121,14 +279,19 @@ async function generate() {
     if (!res.ok || data.error) throw new Error(data.error || `Error ${res.status}`);
 
     current = data;
-    $("mml").textContent = data.mml;
+    $("mml").innerHTML = colorizeMML(data.mml);
     $("note").textContent = data.note || "";
     $("drumChip").classList.toggle("hidden", !data.channels.D);
     showSyncInfo();
-    $("result").classList.remove("hidden");
+    ["mml", "note", "syncInfo"].forEach((id) => $(id).classList.remove("hidden"));
+    toast("Music generated ♪");
   } catch (e) {
     setError(e.message);
+    if (!hadResult) $("result").classList.add("hidden");
+    else ["mml", "note", "syncInfo"].forEach((id) => $(id).classList.remove("hidden"));
   } finally {
+    $("skeleton").classList.add("hidden");
+    stopTimer();
     btn.disabled = false;
     btn.textContent = "Generate MML music";
   }
@@ -146,38 +309,29 @@ function showSyncInfo() {
   const el = $("syncInfo");
   if (max - min < 0.1) {
     el.textContent = `Channels in sync ✓  (${fmt} · loop ${max.toFixed(1)}s)`;
-    el.style.color = "";
   } else {
     // Preview and exports auto-align to the shortest channel for a clean loop.
     el.textContent = `Channels were uneven (${fmt}); auto-aligned the loop to ${min.toFixed(1)}s so it repeats cleanly (longer channels trimmed). Regenerate or pick fewer bars for more even material.`;
-    el.style.color = "";
   }
 }
 
 function play() {
   if (!current) return;
   stopAll();
-  player.onEnd = () => setPlaying(false);
+  player.onEnd = () => stopAll();
   const cycle = player.play(current.channels, current.tempo, true);
-  if (cycle > 0) setPlaying(true, "MML preview");
+  if (cycle > 0) startTransport(player, cycle, "MML preview", current.channels);
   else setError("Nothing playable was parsed from this MML.");
 }
 
 function playVgm() {
-  if (!current) return;
+  if (!current || isMSXMusic()) return; // FM: button is disabled (see updateChipUI)
   stopAll();
-  // The in-browser VGM player emulates the PSG only. FM (MSX-Music) can't be
-  // auditioned here — use Preview (MML) to hear the notes, or play the exported
-  // .vgm in MSXgl / openMSX (with FM-PAC) for the real FM timbre.
-  if (isMSXMusic()) {
-    setError("MSX-Music (FM) can't be previewed in-browser. Use ▶ Preview (MML) to audition, then Download .vgm and play it in MSXgl / openMSX.");
-    return;
-  }
   try {
     const bytes = buildVGM(current.channels, current.tempo, true);
-    vgmPlayer.onEnd = () => setPlaying(false);
+    vgmPlayer.onEnd = () => stopAll();
     const cycle = vgmPlayer.play(bytes, true);
-    if (cycle > 0) setPlaying(true, "exported .vgm");
+    if (cycle > 0) startTransport(vgmPlayer, cycle, "exported .vgm", null);
     else setError("The exported VGM had no playable data.");
   } catch (e) {
     setError("VGM playback failed: " + e.message);
@@ -207,6 +361,7 @@ function saveBlob(blob, filename) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+  toast(`Saved ${filename}`);
 }
 
 function download() {
@@ -243,11 +398,35 @@ async function downloadLvgm() {
   }
 }
 
-// Reveal the lVGM button only if the server has MSXzip configured.
+// Reveal the lVGM menu item only if the server has MSXzip configured.
 fetch("/api/config")
   .then((r) => r.json())
   .then((c) => { if (c.lvgm) $("downloadLvgm").classList.remove("hidden"); })
   .catch(() => {});
+
+// ── Export dropdown menu ────────────────────────────────────────────────────
+$("exportBtn").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const m = $("exportMenu");
+  const willOpen = m.classList.contains("hidden");
+  m.classList.toggle("hidden", !willOpen);
+  $("exportBtn").setAttribute("aria-expanded", String(willOpen));
+});
+document.addEventListener("click", () => {
+  $("exportMenu").classList.add("hidden");
+  $("exportBtn").setAttribute("aria-expanded", "false");
+});
+
+// ── Example-prompt chips ────────────────────────────────────────────────────
+$("examples").addEventListener("click", (e) => {
+  const b = e.target.closest(".ex");
+  if (!b) return;
+  const st = b.dataset.style;
+  const sel = $("style");
+  if ([...sel.options].some((o) => o.value === st)) sel.value = st;
+  if (EXAMPLE_SEEDS[st]) $("prompt").value = EXAMPLE_SEEDS[st];
+  $("prompt").focus();
+});
 
 // ── Sound effects (ayFX) ──────────────────────────────────────────────────
 const sfxPlayer = new AYFXPlayer();
@@ -288,7 +467,7 @@ async function generateSfx() {
   const btn = $("genSfx");
   btn.disabled = true;
   const old = btn.textContent;
-  btn.textContent = "Designing…";
+  const stopTimer = startBtnTimer(btn, "Designing…");
   try {
     const res = await fetch("/api/generate-sfx", {
       method: "POST",
@@ -307,9 +486,11 @@ async function generateSfx() {
     sfx.push({ name, descriptor, bytes });
     renderSfxList();
     sfxPlayer.play(bytes); // audition immediately
+    toast(`Effect “${name}” added`);
   } catch (e) {
     setSfxError("Couldn't generate the effect: " + e.message);
   } finally {
+    stopTimer();
     btn.disabled = false;
     btn.textContent = old;
   }

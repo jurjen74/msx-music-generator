@@ -12,6 +12,7 @@
       <div class="brand">
         <span class="logo" aria-hidden="true">♬</span>
         <h1>MSX Music Generator</h1>
+        <button id="themeToggle" class="theme-toggle" type="button" title="Toggle light / dark theme" aria-label="Toggle light or dark theme">🌙</button>
       </div>
       <p class="sub">Generate MSX chiptune with Claude, preview it in the browser, and export a <code>.vgm</code> / <code>.lvgm</code> for the PSG or MSX-Music chip — playable on MSXgl.</p>
     </header>
@@ -22,6 +23,15 @@
         <button id="improve" class="improve" type="button">✨ Improve with AI</button>
       </div>
       <textarea id="prompt" rows="3" placeholder="e.g. Upbeat action theme for a platform game, energetic and looping. Or: Mysterious cave BGM, slow and eerie."></textarea>
+
+      <div class="examples" id="examples" aria-label="Example prompts">
+        <span class="examples-lbl">Try:</span>
+        <button type="button" class="ex" data-style="Boss fight">Boss fight</button>
+        <button type="button" class="ex" data-style="Mysterious / cave">Mysterious cave</button>
+        <button type="button" class="ex" data-style="Cheerful / overworld">Cheerful overworld</button>
+        <button type="button" class="ex" data-style="Title screen">Title screen</button>
+        <button type="button" class="ex" data-style="Fanfare / victory">Victory fanfare</button>
+      </div>
 
       <div class="grid2">
         <div>
@@ -78,21 +88,37 @@
       </div>
 
       <button id="generate" class="primary">Generate MML music</button>
-      <div id="error" class="error hidden"></div>
+      <div id="error" class="error hidden" role="alert" aria-live="assertive"></div>
     </section>
 
     <section id="result" class="card hidden">
       <div class="row between">
         <span class="title">Generated MML</span>
         <div class="actions">
-          <button id="play" class="ghost">▶ Preview (MML)</button>
+          <button id="play" class="accent">▶ Preview</button>
           <button id="playVgm" class="ghost">▶ Play .vgm</button>
-          <button id="stop" class="ghost" disabled>■ Stop</button>
           <button id="copy" class="ghost">Copy</button>
-          <button id="download" class="ghost">Download .mml</button>
-          <button id="downloadVgm" class="ghost">Download .vgm</button>
-          <button id="downloadLvgm" class="ghost hidden">Download .lvgm</button>
+          <div class="menu">
+            <button id="exportBtn" class="ghost" aria-haspopup="true" aria-expanded="false">Export ▾</button>
+            <div id="exportMenu" class="menu-list hidden" role="menu">
+              <button id="download" role="menuitem">Download .mml</button>
+              <button id="downloadVgm" role="menuitem">Download .vgm</button>
+              <button id="downloadLvgm" role="menuitem" class="hidden">Download .lvgm</button>
+            </div>
+          </div>
         </div>
+      </div>
+
+      <!-- Transport: appears during playback -->
+      <div id="transport" class="transport hidden" aria-label="Playback">
+        <button id="stop" class="stop-btn" title="Stop" aria-label="Stop">■</button>
+        <div class="track" id="track">
+          <div class="track-fill" id="trackFill"></div>
+          <div class="track-loop hidden" id="trackLoop"></div>
+          <div class="playhead" id="playhead"></div>
+        </div>
+        <span class="time" id="time">0:00 / 0:00</span>
+        <canvas id="vu" class="vu" width="52" height="22" aria-hidden="true"></canvas>
       </div>
 
       <div class="chips">
@@ -100,25 +126,33 @@
         <span class="chip b">Channel B — harmony</span>
         <span class="chip c">Channel C — bass / rhythm</span>
         <span id="drumChip" class="chip d hidden">Channel D — drums</span>
-        <span id="loopState" class="chip muted hidden">looping…</span>
+        <span id="loopState" class="chip muted hidden">source</span>
+      </div>
+
+      <!-- Skeleton shown while composing -->
+      <div id="skeleton" class="skeleton hidden" aria-hidden="true">
+        <div class="sk-line" style="width:82%"></div>
+        <div class="sk-line" style="width:64%"></div>
+        <div class="sk-line" style="width:74%"></div>
+        <div class="sk-line" style="width:48%"></div>
       </div>
 
       <pre id="mml"></pre>
-      <p id="note" class="note"></p>
-      <p id="syncInfo" class="note"></p>
-      <p class="hint"><strong>.vgm</strong> → plays directly on MSXgl's <code>vgm_player</code>, no Windows tool needed. The <em>Target chip</em> selector decides the format: <strong>PSG</strong> (AY-3-8910 square waves) or <strong>MSX-Music</strong> (YM2413 FM — pick the FM voices above). <strong>.mml</strong> → for the NDP editor route. In-browser playback emulates the PSG only; FM is auditioned via Preview (MML) or on real MSXgl. See <code>msxgl-example/</code> to build a test ROM. <strong>Download .lvgm</strong> (compact MSX-optimized VGM, ~75–85% smaller) appears only when the server is started with <code>MSXZIP</code> configured — see the README.</p>
+      <p id="note" class="note" aria-live="polite"></p>
+      <p id="syncInfo" class="note" aria-live="polite"></p>
+      <p class="hint"><strong>.vgm</strong> → plays directly on MSXgl's <code>vgm_player</code>, no Windows tool needed. The <em>Target chip</em> selector decides the format: <strong>PSG</strong> (AY-3-8910 square waves) or <strong>MSX-Music</strong> (YM2413 FM — pick the FM voices above). <strong>.mml</strong> → for the NDP editor route. In-browser playback emulates the PSG only; FM is auditioned via Preview or on real MSXgl. See <code>msxgl-example/</code> to build a test ROM. <strong>Download .lvgm</strong> (compact MSX-optimized VGM, ~75–85% smaller) appears only when the server is started with <code>MSXZIP</code> configured — see the README.</p>
     </section>
 
     <section class="card">
       <div class="field-head">
         <label class="lbl" for="sfxPrompt">Sound effects <span class="tag">ayFX · PSG</span></label>
       </div>
-      <p class="sub small">Describe a short game sound — Claude designs it as pitch/noise/volume sweeps, you preview it, and export an <code>.afx</code> (one sound) or an <code>.afb</code> bank for MSXgl's native <code>ayFX_player</code>. ayFX effects mix over your music on real hardware.</p>
+      <p class="sub small">Describe a short game sound — Claude designs it as pitch/noise/volume sweeps, you preview it, and export an <code>.afx</code> (one sound) or an <code>.afb</code> bank for MSXgl's native <code>ayFX_player</code>. Effects are PSG and mix over your music on real hardware — cleanest over FM (MSX-Music), where the PSG is free.</p>
       <div class="row gap">
         <input id="sfxPrompt" type="text" placeholder="e.g. laser zap · coin pickup · explosion · jump · power-up · hurt" />
         <button id="genSfx" class="primary compact">Generate SFX</button>
       </div>
-      <div id="sfxError" class="error hidden"></div>
+      <div id="sfxError" class="error hidden" role="alert" aria-live="assertive"></div>
 
       <ul id="sfxList" class="sfxlist"></ul>
 
@@ -128,6 +162,8 @@
       </div>
     </section>
   </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
 
   <script type="module" src="app.js"></script>
 </body>

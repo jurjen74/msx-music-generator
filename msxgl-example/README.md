@@ -9,8 +9,8 @@ parent folder), looping forever. It supports:
 - both **standard VGM** (`s_mymusic`) and compact **lVGM** (`s_mymusic_lvgm`,
   ~55–85% smaller — recommended for real projects), and
 - **multiple tracks in one ROM** with `s_mymusic_multi` (SPACE to switch), and
-- **music + sound effects together** with `s_mymusic_sfx` (FM music looping while
-  PSG ayFX effects fire over it — keys 1-5).
+- **music + sound effects together** with `s_mymusic_sfx` (a PSG or FM track
+  looping — SPACE switches — while PSG ayFX effects fire over it, keys 1-5).
 
 ```
 Web app:  describe → Generate → Download .vgm
@@ -96,7 +96,7 @@ openmsx -machine C-BIOS_MSX2+ -ext fmpac -cart prebuilt/s_mymusic_multi.rom
 # Sound effects (ayFX / PSG) — press keys 1-5 to trigger; sound 0 plays on boot
 openmsx -machine C-BIOS_MSX2+ -cart prebuilt/s_mysfx.rom
 
-# Music + SFX together — FM music loops while keys 1-5 fire PSG effects over it
+# Music + SFX together — SPACE switches PSG/FM music; keys 1-5 fire PSG effects over it
 openmsx -machine C-BIOS_MSX2+ -ext fmpac -cart prebuilt/s_mymusic_sfx.rom
 ```
 
@@ -249,31 +249,39 @@ nothing in the track is stolen or ducked — see the next section.
 
 ## Music + sound effects in one ROM
 
-`s_mymusic_sfx` plays an **FM (MSX-Music) lVGM track** while **PSG ayFX effects**
-layer over it — the best-case combination, with **zero channel contention**
-(the FM music never touches the PSG, so effects don't steal any music channel).
-Keys **1-5** fire the five bank effects over the looping music. It reuses the
-FM fanfare (`music_lvgm.h`) and the demo bank (`sfx_bank.h`).
+`s_mymusic_sfx` plays a looping music track while **PSG ayFX effects** layer over
+it. It embeds **two tracks** — the PSG (`music1_lvgm.h`) and MSX-Music/FM
+(`music2_lvgm.h`) pair from the multi player — and **SPACE switches between them**
+live, so you can hear the same effects over either chip. Keys **1-5** fire the
+five bank effects (the on-screen list is numbered to match the keys).
+
+This shows both ayFX mixing cases in one ROM:
+
+- Over the **FM** track: **zero contention** — the PSG is entirely free, so nothing
+  in the music is touched.
+- Over the **PSG** track: ayFX **steals the least-busy PSG channel** by priority, so
+  an effect briefly borrows a music channel (the classic MSX technique).
 
 Its per-frame loop is just the two players back to back, then one PSG flush:
 
 ```c
 Halt();
-LVGM_Decode();   // FM music  (does not touch the PSG)
+LVGM_Decode();   // music (PSG or FM)
 ayFX_Update();   // PSG effect (writes g_PSG_Regs)
 PSG_Apply();     // flush the PSG register buffer
 ```
 
 ```bash
 # Needs AYFX_BUFFER = AYFX_BUFFER_DEFAULT (same one-time config as s_mysfx above).
-cp s_mymusic_sfx.c s_mymusic_sfx.js music_lvgm.h sfx_bank.h  /path/to/MSXgl/projects/samples/
+cp s_mymusic_sfx.c s_mymusic_sfx.js music1_lvgm.h music2_lvgm.h sfx_bank.h  /path/to/MSXgl/projects/samples/
 cd /path/to/MSXgl/projects/samples/ && bash build.sh s_mymusic_sfx
-# FM music, so add -ext fmpac
+# -ext fmpac is needed for the MSX-Music track
 openmsx -machine C-BIOS_MSX2+ -ext fmpac -cart out/s_mymusic_sfx.rom
 ```
 
-To use your own material, drop in any FM `.lvgm` as `music_lvgm.h` (`g_Music`)
-and any exported bank as `sfx_bank.h` (`g_SFXBank`) — see the two sections above.
+To use your own material, drop in any two `.lvgm` files as `music1_lvgm.h`
+(`g_Music1`) / `music2_lvgm.h` (`g_Music2`) and any exported bank as `sfx_bank.h`
+(`g_SFXBank`) — see the two sections above.
 
 ## Files
 
@@ -287,7 +295,7 @@ and any exported bank as `sfx_bank.h` (`g_SFXBank`) — see the two sections abo
 | `music1_lvgm.h` / `music2_lvgm.h` | The two demo tracks for the multi player |
 | `s_mysfx.c` / `.js` | **ayFX sound-effect player**: `ayFX_InitBank` + `ayFX_Update` each frame, keys 1-5 trigger effects |
 | `sfx_bank.afb` / `sfx_bank.h` | Demo ayFX bank (5 effects: laser, coin, explosion, jump, powerup) as a binary + C array (`g_SFXBank[]`) |
-| `s_mymusic_sfx.c` / `.js` | **Music + SFX in one ROM**: FM lVGM music (`LVGM_Decode`) + PSG ayFX (`ayFX_Update`) each frame, keys 1-5 trigger effects over the music |
+| `s_mymusic_sfx.c` / `.js` | **Music + SFX in one ROM**: two lVGM tracks (PSG `g_Music1` + FM `g_Music2`, SPACE switches) with PSG ayFX (`ayFX_Update`) layered each frame; keys 1-5 trigger effects over whichever track plays |
 | `prebuilt/` | Ready-to-run ROMs (`s_mymusic_psg` no-extension demo, `s_mymusic` / `s_mymusic_lvgm` FM fanfare, `s_mymusic_multi`, `s_mysfx` sound effects, `s_mymusic_sfx` music+SFX) + their `.vgm` / `.lvgm` sources |
 
 ## Notes

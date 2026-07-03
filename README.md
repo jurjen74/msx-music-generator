@@ -20,7 +20,11 @@ Two AI-composed tracks — **PSG** and **MSX-Music (FM)** — switching in one M
 
 | Describe, improve & choose the chip | Generated MML — preview & export |
 |:--:|:--:|
-| ![Generator UI with the Improve-with-AI button, MSX-Music selected and FM voice pickers](assets/app-generator.png) | ![Generated four-channel MML (melody, harmony, bass, drums) with playback and export buttons](assets/app-generated.png) |
+| ![Generator UI: describe the music, Improve-with-AI, example-prompt chips, and the target chip / tempo / key / length pickers](assets/app-generator.png) | ![Generated MML with syntax-coloured channels A/B/C/D, the playback transport, and the Export menu (.mml / .vgm / .lvgm) open](assets/app-generated.png) |
+
+| Sound effects — generate ayFX effects, preview each, and download the bank |
+|:--:|
+| ![Sound-effects panel: a list of generated ayFX effects, each with a preview and .afx button, plus the Download bank .afb button](assets/app-sfx.png) |
 
 ```
                           ┌─ PSG .vgm ─┐

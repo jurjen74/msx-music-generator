@@ -27,16 +27,17 @@
 #include "vgm/lvgm_player.h"
 #include "ayfx/ayfx_player.h"
 
-// Two music tracks as compressed lVGM C arrays (same pair as s_mymusic_multi):
-#include "music1_lvgm.h" // g_Music1 — PSG track
-#include "music2_lvgm.h" // g_Music2 — MSX-Music (FM) track
+// Two renditions of the same title-screen theme as compressed lVGM C arrays,
+// so SPACE plays it on either chip:
+#include "music1_lvgm.h"  // g_Music1 — title screen, PSG (shared with s_mymusic_multi)
+#include "musicfm_lvgm.h" // g_MusicFM — title screen, MSX-Music (FM)
 // The ayFX sound-effect bank (g_SFXBank[]).
 #include "sfx_bank.h"
 
 #define MSX_GL "\x02\x03\x04\x05"
 #include "font/font_mgl_sample8.h"
 
-const u8* const g_Songs[2] = { g_Music1, g_Music2 };
+const u8* const g_Songs[2] = { g_Music1, g_MusicFM };
 const c8* const g_SongNames[2] = { "1 PSG        ", "2 MSX-Music  " };
 u8 g_Cur = 0;
 

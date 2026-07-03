@@ -196,7 +196,7 @@ Rules:
 - "noise": null = no noise. 0-31 = AY noise period (LOWER = brighter/hissier, HIGHER = coarser/rumblier). [a,b] = sweep it.
 - "vol": 0-15. Use [15,0] for a decaying hit; a steady number for a sustained buzz.
 - A segment can use tone AND noise together (e.g. a "hit" = low tone + noise burst).
-- Use multiple segments for shape: e.g. a bright click then a falling body.
+- Use multiple segments for shape: e.g. a bright click then a falling body. Use AT MOST 8 segments — keep the JSON short.
 
 Reference ideas (compose your own, don't copy blindly):
 - Laser: one segment, tone [1800,3600] exp, noise null, vol [15,0].
@@ -213,7 +213,7 @@ async function generateSFX(p) {
     headers: { "Content-Type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
       model: IMPROVE_MODEL, // a light model is plenty for a small JSON descriptor
-      max_tokens: 700,
+      max_tokens: 1500, // headroom so a verbose descriptor isn't truncated mid-array
       system: SFX_SYSTEM,
       messages: [{ role: "user", content: `Design this sound effect: "${idea}". Output only the JSON descriptor.` }],
     }),
@@ -225,18 +225,59 @@ async function generateSFX(p) {
   const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
   if (fence) text = fence[1].trim();
   const start = text.indexOf("{"), end = text.lastIndexOf("}");
-  if (start === -1 || end === -1) throw new Error("Model did not return a JSON descriptor. Raw:\n" + text.slice(0, 300));
+  if (start === -1) throw new Error("Model did not return a JSON descriptor. Raw:\n" + text.slice(0, 300));
+
   let desc;
   try {
+    // Normal path: the model closed the object properly.
+    if (end === -1) throw new Error("no closing brace");
     desc = JSON.parse(text.slice(start, end + 1));
-  } catch (e) {
-    throw new Error("Could not parse SFX descriptor JSON: " + e.message);
+  } catch {
+    // Salvage path: the response was likely truncated (hit max_tokens) mid-array,
+    // so the outer object/array never closed. Rebuild valid JSON from the complete
+    // segment objects we did receive. See salvageDescriptor.
+    const salvaged = salvageDescriptor(text.slice(start));
+    if (!salvaged) throw new Error("Could not parse SFX descriptor JSON (response may have been truncated). Try a simpler effect or generate again.");
+    desc = JSON.parse(salvaged);
   }
+
   if (!Array.isArray(desc.segments) || desc.segments.length === 0) {
     throw new Error("SFX descriptor has no segments.");
   }
   if (!desc.name) desc.name = "sfx";
   return { descriptor: desc };
+}
+
+// Rebuild a valid descriptor from a possibly-truncated JSON string by scanning the
+// "segments" array and keeping only the complete (brace-balanced) segment objects,
+// dropping any half-written trailing one. Returns valid JSON text, or null if there
+// isn't even one complete segment. String-aware so braces inside strings don't fool it.
+function salvageDescriptor(raw) {
+  const segKey = raw.indexOf('"segments"');
+  if (segKey === -1) return null;
+  const arrStart = raw.indexOf("[", segKey);
+  if (arrStart === -1) return null;
+
+  const objs = [];
+  let depth = 0, objStart = -1, inStr = false, esc = false;
+  for (let i = arrStart + 1; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === "\\") esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') inStr = true;
+    else if (ch === "{") { if (depth === 0) objStart = i; depth++; }
+    else if (ch === "}") { depth--; if (depth === 0 && objStart !== -1) { objs.push(raw.slice(objStart, i + 1)); objStart = -1; } }
+    else if (ch === "]" && depth === 0) break; // array closed normally
+  }
+  if (objs.length === 0) return null;
+
+  const nameMatch = raw.match(/"name"\s*:\s*"([^"]*)"/);
+  const name = nameMatch ? nameMatch[1] : "sfx";
+  return `{"name":${JSON.stringify(name)},"segments":[${objs.join(",")}]}`;
 }
 
 function serveStatic(req, res) {

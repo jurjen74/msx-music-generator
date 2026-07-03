@@ -108,6 +108,25 @@
       <p id="syncInfo" class="note"></p>
       <p class="hint"><strong>.vgm</strong> → plays directly on MSXgl's <code>vgm_player</code>, no Windows tool needed. The <em>Target chip</em> selector decides the format: <strong>PSG</strong> (AY-3-8910 square waves) or <strong>MSX-Music</strong> (YM2413 FM — pick the FM voices above). <strong>.mml</strong> → for the NDP editor route. In-browser playback emulates the PSG only; FM is auditioned via Preview (MML) or on real MSXgl. See <code>msxgl-example/</code> to build a test ROM. <strong>Download .lvgm</strong> (compact MSX-optimized VGM, ~75–85% smaller) appears only when the server is started with <code>MSXZIP</code> configured — see the README.</p>
     </section>
+
+    <section class="card">
+      <div class="field-head">
+        <label class="lbl" for="sfxPrompt">Sound effects <span class="tag">ayFX · PSG</span></label>
+      </div>
+      <p class="sub small">Describe a short game sound — Claude designs it as pitch/noise/volume sweeps, you preview it, and export an <code>.afx</code> (one sound) or an <code>.afb</code> bank for MSXgl's native <code>ayFX_player</code>. ayFX effects mix over your music on real hardware.</p>
+      <div class="row gap">
+        <input id="sfxPrompt" type="text" placeholder="e.g. laser zap · coin pickup · explosion · jump · power-up · hurt" />
+        <button id="genSfx" class="primary compact">Generate SFX</button>
+      </div>
+      <div id="sfxError" class="error hidden"></div>
+
+      <ul id="sfxList" class="sfxlist"></ul>
+
+      <div class="row between wrap" id="sfxFooter">
+        <button id="downloadBank" class="ghost" disabled>Download bank .afb</button>
+        <span class="note" id="sfxHint">Effects you generate collect into a bank. Build the <code>msxgl-example/</code> <code>s_mysfx</code> ROM to trigger them on a real MSX / openMSX.</span>
+      </div>
+    </section>
   </main>
 
   <script type="module" src="app.js"></script>

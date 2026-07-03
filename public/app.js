@@ -2,6 +2,7 @@ import { MMLPlayer, parseChannel } from "./player.js";
 import { buildVGM } from "./vgm.js";
 import { VGMPlayer } from "./vgmplay.js";
 import { buildOPLLfromMML, OPLL_INSTRUMENTS, DEFAULT_INSTRUMENTS } from "./vgm-opll.js";
+import { buildAFXfromDescriptor, buildAFB, AYFXPlayer } from "./ayfx.js";
 
 const STYLES = [
   "Action / battle", "Adventure / exploration", "Mysterious / cave",
@@ -247,6 +248,96 @@ fetch("/api/config")
   .then((r) => r.json())
   .then((c) => { if (c.lvgm) $("downloadLvgm").classList.remove("hidden"); })
   .catch(() => {});
+
+// ── Sound effects (ayFX) ──────────────────────────────────────────────────
+const sfxPlayer = new AYFXPlayer();
+const sfx = []; // { name, descriptor, bytes: Uint8Array }
+
+function setSfxError(msg) {
+  const el = $("sfxError");
+  if (!msg) return el.classList.add("hidden");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+}
+
+function safeName(s, fallback) {
+  return (s || fallback).replace(/[^a-z0-9]+/gi, "_").replace(/^_+|_+$/g, "").toLowerCase() || fallback;
+}
+
+function renderSfxList() {
+  const ul = $("sfxList");
+  ul.innerHTML = "";
+  sfx.forEach((s, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `
+      <span class="sfx-name">${s.name}</span>
+      <span class="sfx-meta">${s.bytes.length} B</span>
+      <span class="sfx-actions">
+        <button class="ghost mini" data-act="play" data-i="${i}">▶ Preview</button>
+        <button class="ghost mini" data-act="afx" data-i="${i}">.afx</button>
+        <button class="ghost mini danger" data-act="del" data-i="${i}">✕</button>
+      </span>`;
+    ul.appendChild(li);
+  });
+  $("downloadBank").disabled = sfx.length === 0;
+  $("downloadBank").textContent = sfx.length ? `Download bank .afb (${sfx.length})` : "Download bank .afb";
+}
+
+async function generateSfx() {
+  setSfxError("");
+  const btn = $("genSfx");
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = "Designing…";
+  try {
+    const res = await fetch("/api/generate-sfx", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: $("sfxPrompt").value.trim() }),
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || `Error ${res.status}`);
+    const descriptor = data.descriptor;
+    const bytes = buildAFXfromDescriptor(descriptor);
+    if (bytes.length <= 2) throw new Error("The generated effect was empty.");
+    const base = safeName(descriptor.name, "sfx");
+    // Keep names unique within the session so bank filenames don't collide.
+    let name = base, n = 2;
+    while (sfx.some((s) => s.name === name)) name = `${base}_${n++}`;
+    sfx.push({ name, descriptor, bytes });
+    renderSfxList();
+    sfxPlayer.play(bytes); // audition immediately
+  } catch (e) {
+    setSfxError("Couldn't generate the effect: " + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+$("sfxList").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const i = Number(b.dataset.i);
+  const s = sfx[i];
+  if (!s) return;
+  if (b.dataset.act === "play") sfxPlayer.play(s.bytes);
+  else if (b.dataset.act === "afx") saveBlob(new Blob([s.bytes], { type: "application/octet-stream" }), `${s.name}.afx`);
+  else if (b.dataset.act === "del") { sfx.splice(i, 1); renderSfxList(); }
+});
+
+function downloadBank() {
+  if (!sfx.length) return;
+  try {
+    saveBlob(new Blob([buildAFB(sfx.map((s) => s.bytes))], { type: "application/octet-stream" }), "sfx_bank.afb");
+  } catch (e) {
+    setSfxError("Bank export failed: " + e.message);
+  }
+}
+
+$("genSfx").addEventListener("click", generateSfx);
+$("sfxPrompt").addEventListener("keydown", (e) => { if (e.key === "Enter") generateSfx(); });
+$("downloadBank").addEventListener("click", downloadBank);
 
 $("improve").addEventListener("click", improve);
 $("generate").addEventListener("click", generate);

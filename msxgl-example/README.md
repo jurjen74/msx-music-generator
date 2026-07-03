@@ -90,6 +90,9 @@ openmsx -machine C-BIOS_MSX2+ -ext fmpac -cart prebuilt/s_mymusic_lvgm.rom
 
 # Two tracks in one ROM — press SPACE to switch (a PSG track + the FM fanfare)
 openmsx -machine C-BIOS_MSX2+ -ext fmpac -cart prebuilt/s_mymusic_multi.rom
+
+# Sound effects (ayFX / PSG) — press keys 1-5 to trigger; sound 0 plays on boot
+openmsx -machine C-BIOS_MSX2+ -cart prebuilt/s_mysfx.rom
 ```
 
 ▶ See the two-track ROM in action: **[demo video on YouTube](https://youtu.be/-Ld41CIMxL0)**.
@@ -198,6 +201,42 @@ openmsx -machine C-BIOS_MSX2+ -ext fmpac -cart out/s_mymusic_multi.rom
 
 To add more than two, extend the `g_Songs` / `g_Names` arrays in `s_mymusic_multi.c`.
 
+## Sound effects (ayFX)
+
+The web app's **Sound effects** panel generates short PSG effects (laser, coin,
+explosion, jump, power-up…) and exports them as an **ayFX** bank — the standard
+MSX sound-effect format, which MSXgl plays natively with its `ayFX_player`.
+`s_mysfx` is a standalone player: press **1-5** to trigger the five bundled
+effects (sound 0 also plays on boot).
+
+```bash
+# 1. In the web app, generate a few effects, then click "Download bank .afb".
+#    (The bundled sfx_bank.afb / sfx_bank.h here is a 5-effect demo.)
+
+# 2. Turn the bank into a C array (g_SFXBank[]).
+node tools/bin2c.mjs sfx_bank.afb /path/to/MSXgl/projects/samples/sfx_bank.h g_SFXBank
+
+# 3. IMPORTANT one-time config: this ROM plays SFX on their own (no PT3 music
+#    player), so tell ayFX to use the PSG register buffer. In
+#    projects/samples/msxgl_config_msx1.h change:
+#        #define AYFX_BUFFER   AYFX_BUFFER_PT3
+#    to:
+#        #define AYFX_BUFFER   AYFX_BUFFER_DEFAULT
+
+# 4. Copy the project files in and build.
+cp s_mysfx.c s_mysfx.js  /path/to/MSXgl/projects/samples/
+cd /path/to/MSXgl/projects/samples/ && bash build.sh s_mysfx
+
+# 5. Run (PSG — no extension needed).
+openmsx -machine C-BIOS_MSX2+ -cart out/s_mysfx.rom
+```
+
+ayFX effects are designed to **mix over background music** on real hardware:
+the replayer steals the least-busy PSG channel by priority. To layer SFX on a
+PSG VGM track, call `ayFX_Update()` (then `PSG_Apply()`) right after
+`VGM_Decode()` each frame, with `AYFX_BUFFER_DEFAULT` so both write the same
+register buffer — the same pattern MSXgl's `s_ayfx` sample uses with PT3.
+
 ## Files
 
 | File | Purpose |
@@ -208,7 +247,9 @@ To add more than two, extend the `g_Songs` / `g_Names` arrays in `s_mymusic_mult
 | `music_lvgm.h` | The showcase FM fanfare as a compressed lVGM C array (`g_Music[]`) |
 | `s_mymusic_multi.c` / `.js` | **Two tracks in one ROM**, SPACE to switch (`g_Music1` PSG + `g_Music2` FM) |
 | `music1_lvgm.h` / `music2_lvgm.h` | The two demo tracks for the multi player |
-| `prebuilt/` | Ready-to-run ROMs (`s_mymusic_psg` no-extension demo, `s_mymusic` / `s_mymusic_lvgm` FM fanfare, `s_mymusic_multi`) + their `.vgm` / `.lvgm` sources |
+| `s_mysfx.c` / `.js` | **ayFX sound-effect player**: `ayFX_InitBank` + `ayFX_Update` each frame, keys 1-5 trigger effects |
+| `sfx_bank.afb` / `sfx_bank.h` | Demo ayFX bank (5 effects: laser, coin, explosion, jump, powerup) as a binary + C array (`g_SFXBank[]`) |
+| `prebuilt/` | Ready-to-run ROMs (`s_mymusic_psg` no-extension demo, `s_mymusic` / `s_mymusic_lvgm` FM fanfare, `s_mymusic_multi`, `s_mysfx` sound effects) + their `.vgm` / `.lvgm` sources |
 
 ## Notes
 

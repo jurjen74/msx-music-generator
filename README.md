@@ -6,7 +6,9 @@ A small, dependency-free local web app that:
 2. lets you **preview it in the browser** (Web Audio square-wave synthesis), and
 3. **exports** a ready-to-play `.vgm` (or compact `.lvgm`) for [MSXgl](https://github.com/aoineko-fr/MSXgl)'s `vgm_player` — for either the **PSG** (AY-3-8910 square waves) or **MSX-Music** (YM2413 FM) chip — a fully macOS-native path with no Windows tools.
 
-A bundled **[MSXgl example](msxgl-example/)** turns any exported `.vgm` into a runnable MSX ROM.
+It also generates **PSG sound effects** (laser, coin, explosion, jump…) and exports them as an **[ayFX](https://shiru.untergrund.net/software.shtml) bank** (`.afx` / `.afb`) that plays on MSXgl's native `ayFX_player` — the standard MSX SFX format, and one that mixes over your music on real hardware.
+
+A bundled **[MSXgl example](msxgl-example/)** turns any exported `.vgm` into a runnable MSX ROM (and `s_mysfx` triggers an exported SFX bank).
 
 ### ▶ Demo
 

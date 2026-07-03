@@ -12,9 +12,11 @@ A bundled **[MSXgl example](msxgl-example/)** turns any exported `.vgm` into a r
 
 ### ▶ Demo
 
-[![Watch the demo on YouTube](https://img.youtube.com/vi/-Ld41CIMxL0/hqdefault.jpg)](https://youtu.be/-Ld41CIMxL0)
+[![Watch the music + sound-effects demo on YouTube](assets/demo-musicsfx.png)](https://www.youtube.com/watch?v=8DxjVzrNywI)
 
-Two AI-composed tracks — **PSG** and **MSX-Music (FM)** — switching in one MSX ROM, running in openMSX. ([watch on YouTube](https://youtu.be/-Ld41CIMxL0))
+One MSX ROM: an AI-composed title theme playing on **PSG** and **MSX-Music (FM)** — switched live with SPACE — while AI-designed **PSG sound effects** (ayFX) fire over it with keys 1-5. Running in openMSX. ([watch on YouTube](https://www.youtube.com/watch?v=8DxjVzrNywI))
+
+Earlier demo — two AI-composed tracks switching in one ROM: [youtu.be/-Ld41CIMxL0](https://youtu.be/-Ld41CIMxL0).
 
 > ⚠️ **Tested on macOS only** (Node 24, openMSX 21, Apple Silicon). The app is plain Node + browser and the formats are standard, so Windows and Linux are expected to work — but those instructions are provided for completeness and have **not** been verified. Reports and fixes welcome.
 

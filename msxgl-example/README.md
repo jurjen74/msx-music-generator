@@ -256,6 +256,8 @@ it. It embeds **two renditions of the same title-screen theme** — a PSG one
 same tune (and the same effects) on either chip. Keys **1-5** fire the five bank
 effects (the on-screen list is numbered to match the keys).
 
+▶ See it in action: **[demo video on YouTube](https://www.youtube.com/watch?v=8DxjVzrNywI)**.
+
 This shows both ayFX mixing cases in one ROM:
 
 - Over the **FM** track: **zero contention** — the PSG is entirely free, so nothing

@@ -28,9 +28,13 @@ export const OPLL_INSTRUMENTS = [
 
 const OPLL_CLOCK = 3579545;
 const FSAMPLE = OPLL_CLOCK / 72; // ~49716 Hz
-const RATE = 60;
-const SAMPLES_PER_FRAME = 735;
 const HEADER_SIZE = 0x100;
+// Frame rate: 60 Hz (NTSC) or 50 Hz (PAL). VGM wait 0x62 (1/60 s) or 0x63 (1/50 s).
+const rateInfo = (hz) => (hz === 50
+  ? { RATE: 50, SAMPLES_PER_FRAME: 882, WAIT: 0x63 }
+  : { RATE: 60, SAMPLES_PER_FRAME: 735, WAIT: 0x62 });
+const DEFAULT_RATE = 60;
+const DEFAULT_SPF = 735;
 
 // Built-in OPLL instruments: 1 Violin, 2 Guitar, 3 Piano, 4 Flute, 5 Clarinet,
 // 6 Oboe, 7 Trumpet, 8 Organ, 9 Horn, 10 Synth, 11 Harpsichord, 12 Vibraphone,
@@ -45,18 +49,18 @@ function freqToFnumBlock(freq) {
   return { fnum: 511, block: 7 };
 }
 
-// Decode a PSG VGM into per-channel, per-frame { freq, vol } at 60 Hz.
-export function psgFramesFromVGM(u8) {
+// Decode a PSG VGM into per-channel, per-frame { freq, vol } (60 Hz by default).
+export function psgFramesFromVGM(u8, spf = DEFAULT_SPF) {
   const { events, totalSamples, ayClock } = decodeVGM(u8);
   const FINE = [0, 2, 4];
   const COARSE = [1, 3, 5];
   const VOL = [8, 9, 10];
-  const frameCount = Math.max(1, Math.round(totalSamples / SAMPLES_PER_FRAME));
+  const frameCount = Math.max(1, Math.round(totalSamples / spf));
   const regs = new Array(16).fill(0);
   const frames = [[], [], []];
   let ev = 0;
   for (let f = 0; f < frameCount; f++) {
-    const cutoff = (f + 1) * SAMPLES_PER_FRAME;
+    const cutoff = (f + 1) * spf;
     while (ev < events.length && events[ev].t < cutoff) {
       regs[events[ev].reg] = events[ev].val;
       ev++;
@@ -74,7 +78,8 @@ export function psgFramesFromVGM(u8) {
 
 // Build an OPLL VGM (Uint8Array) from per-channel per-frame { freq, vol } data.
 // `onsets` (optional) is a per-frame drum bitmask for the YM2413 rhythm section.
-export function buildOPLLfromFrames(frames, loop = true, instruments = DEFAULT_INSTRUMENTS, onsets = null, loopFrame = 0) {
+export function buildOPLLfromFrames(frames, loop = true, instruments = DEFAULT_INSTRUMENTS, onsets = null, loopFrame = 0, hz = DEFAULT_RATE) {
+  const { RATE, SAMPLES_PER_FRAME, WAIT } = rateInfo(hz);
   const frameCount = Math.max(...frames.map((f) => f.length), onsets ? onsets.length : 0, 1);
   const cmds = [];
   const write = (r, v) => cmds.push(0x51, r & 0xff, v & 0xff);
@@ -142,7 +147,7 @@ export function buildOPLLfromFrames(frames, loop = true, instruments = DEFAULT_I
       const rv = RHYTHM_ON | (onsets[f] || 0);
       if (rv !== lastRhythm) { write(0x0e, rv); lastRhythm = rv; }
     }
-    cmds.push(0x62); // wait one frame
+    cmds.push(WAIT); // wait one frame (0x62 = 1/60 s, 0x63 = 1/50 s)
     totalSamples += SAMPLES_PER_FRAME;
   }
   cmds.push(0x66); // end
@@ -167,29 +172,30 @@ export function buildOPLLfromFrames(frames, loop = true, instruments = DEFAULT_I
 }
 
 // Convenience: PSG VGM bytes -> OPLL VGM bytes.
-export function transcodePsgToOPLL(u8, loop = true, instruments = DEFAULT_INSTRUMENTS) {
-  return buildOPLLfromFrames(psgFramesFromVGM(u8), loop, instruments);
+export function transcodePsgToOPLL(u8, loop = true, instruments = DEFAULT_INSTRUMENTS, hz = DEFAULT_RATE) {
+  const { SAMPLES_PER_FRAME } = rateInfo(hz);
+  return buildOPLLfromFrames(psgFramesFromVGM(u8, SAMPLES_PER_FRAME), loop, instruments, null, 0, hz);
 }
 
-// Render MML channels into per-channel, per-frame { freq, vol } at 60 Hz.
-export function mmlToFrames(channels, bpm) {
+// Render MML channels into per-channel, per-frame { freq, vol } at `rate` Hz.
+export function mmlToFrames(channels, bpm, rate = DEFAULT_RATE) {
   const aligned = parseAlignedChannels(channels, bpm);
   const evs = [aligned.A, aligned.B, aligned.C];
   const cycle = Math.max(...evs.map((e) => e.reduce((s, n) => s + n.dur, 0)), 0);
-  const frameCount = Math.max(1, Math.round(cycle * RATE));
+  const frameCount = Math.max(1, Math.round(cycle * rate));
   return evs.map((events) => {
     const frames = Array.from({ length: frameCount }, () => ({ freq: 0, vol: 0, first: false, vib: false }));
     let t = 0;
     for (const ev of events) {
-      const startF = Math.round(t * RATE);
-      const endF = Math.round((t + ev.dur) * RATE);
+      const startF = Math.round(t * rate);
+      const endF = Math.round((t + ev.dur) * rate);
       if (ev.midi != null) {
         const base = 440 * Math.pow(2, (ev.midi - 69) / 12);
         const vol = Math.max(0, Math.min(15, ev.vol));
         for (let f = startF; f < endF && f < frameCount; f++) {
           const age = f - startF;
           let freq = base;
-          if (ev.vib && age > 3) freq = base * (1 + VIB_DEPTH * Math.sin((2 * Math.PI * VIB_RATE * age) / RATE));
+          if (ev.vib && age > 3) freq = base * (1 + VIB_DEPTH * Math.sin((2 * Math.PI * VIB_RATE * age) / rate));
           frames[f] = { freq, vol, first: age === 0, vib: !!ev.vib, inst: ev.inst ?? null };
         }
       }
@@ -200,11 +206,12 @@ export function mmlToFrames(channels, bpm) {
 }
 
 // Build an OPLL (MSX-Music) VGM directly from MML channels. An optional
-// channels.D drum pattern is rendered on the YM2413 rhythm section.
-export function buildOPLLfromMML(channels, bpm, loop = true, instruments = DEFAULT_INSTRUMENTS) {
-  const frames = mmlToFrames(channels, bpm);
+// channels.D drum pattern is rendered on the YM2413 rhythm section. hz = 60|50.
+export function buildOPLLfromMML(channels, bpm, loop = true, instruments = DEFAULT_INSTRUMENTS, hz = DEFAULT_RATE) {
+  const { RATE } = rateInfo(hz);
+  const frames = mmlToFrames(channels, bpm, RATE);
   const frameCount = frames[0].length;
   const onsets = channels.D ? drumOnsets(channels.D, bpm, frameCount, RATE) : null;
   const loopFrame = Math.min(frameCount, Math.round(loopPointSeconds(channels, bpm) * RATE));
-  return buildOPLLfromFrames(frames, loop, instruments, onsets, loopFrame);
+  return buildOPLLfromFrames(frames, loop, instruments, onsets, loopFrame, hz);
 }

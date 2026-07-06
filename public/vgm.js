@@ -13,9 +13,12 @@
 import { parseAlignedChannels, parseDrumChannel, loopPointSeconds, VIB_RATE, VIB_DEPTH } from "./player.js";
 
 const PSG_CLOCK = 1789772; // MSX PSG: 3.579545 MHz / 2
-const RATE = 60; // NTSC frames per second
-const SAMPLES_PER_FRAME = 735; // 44100 / 60
 const HEADER_SIZE = 0x100;
+// Frame rate: 60 Hz (NTSC) or 50 Hz (PAL). samplesPerFrame = 44100 / rate;
+// the VGM wait command is 0x62 for 1/60 s or 0x63 for 1/50 s.
+const rateInfo = (hz) => (hz === 50
+  ? { RATE: 50, SAMPLES_PER_FRAME: 882, WAIT: 0x63 }
+  : { RATE: 60, SAMPLES_PER_FRAME: 735, WAIT: 0x62 });
 
 const REG_FINE = [0, 2, 4]; // tone period low byte, channels A/B/C
 const REG_COARSE = [1, 3, 5]; // tone period high nibble
@@ -39,12 +42,12 @@ function decayVol(vol, age) {
 
 // Render one channel's events to per-frame { period, vol, age } (age = frames
 // since the note started, for the decay envelope).
-function channelFrames(events, frameCount) {
+function channelFrames(events, frameCount, rate) {
   const frames = Array.from({ length: frameCount }, () => ({ period: 0, vol: 0, age: 0 }));
   let t = 0;
   for (const ev of events) {
-    const startF = Math.round(t * RATE);
-    const endF = Math.round((t + ev.dur) * RATE);
+    const startF = Math.round(t * rate);
+    const endF = Math.round((t + ev.dur) * rate);
     if (ev.midi != null) {
       const base = midiToPeriod(ev.midi);
       const vol = Math.max(0, Math.min(15, ev.vol));
@@ -52,7 +55,7 @@ function channelFrames(events, frameCount) {
         const age = f - startF;
         let period = base;
         if (ev.vib && age > 3) {
-          const mod = 1 + VIB_DEPTH * Math.sin((2 * Math.PI * VIB_RATE * age) / RATE);
+          const mod = 1 + VIB_DEPTH * Math.sin((2 * Math.PI * VIB_RATE * age) / rate);
           period = Math.max(1, Math.min(4095, Math.round(base * mod)));
         }
         frames[f] = { period, vol, age };
@@ -73,11 +76,11 @@ function drumParams(bits) {
 }
 
 // Build a per-frame drum overlay (noise hits with a decay tail) for channel C.
-function drumOverlay(drumMML, bpm, frameCount) {
+function drumOverlay(drumMML, bpm, frameCount, rate) {
   const overlay = new Array(frameCount).fill(null);
   let t = 0;
   for (const ev of parseDrumChannel(drumMML, bpm)) {
-    const f0 = Math.round(t * RATE);
+    const f0 = Math.round(t * rate);
     if (ev.bits) {
       const d = drumParams(ev.bits);
       for (let i = 0; i < d.len && f0 + i < frameCount; i++) {
@@ -89,16 +92,17 @@ function drumOverlay(drumMML, bpm, frameCount) {
   return overlay;
 }
 
-// channels: { A, B, C, D? } raw MML; bpm number; loop boolean.
+// channels: { A, B, C, D? } raw MML; bpm number; loop boolean; hz 60|50.
 // Returns a Uint8Array containing a complete .vgm file.
-export function buildVGM(channels, bpm, loop = true) {
+export function buildVGM(channels, bpm, loop = true, hz = 60) {
+  const { RATE, SAMPLES_PER_FRAME, WAIT } = rateInfo(hz);
   const aligned = parseAlignedChannels(channels, bpm);
   const evs = [aligned.A, aligned.B, aligned.C];
   const cycle = Math.max(...evs.map((e) => e.reduce((s, n) => s + n.dur, 0)), 0);
   const frameCount = Math.max(1, Math.round(cycle * RATE));
-  const chFrames = evs.map((e) => channelFrames(e, frameCount));
+  const chFrames = evs.map((e) => channelFrames(e, frameCount, RATE));
   // Drums (optional) overlay channel C via the noise generator.
-  const drums = channels.D ? drumOverlay(channels.D, bpm, frameCount) : null;
+  const drums = channels.D ? drumOverlay(channels.D, bpm, frameCount, RATE) : null;
   // Optional loop point ("/" marker): intro plays once, then loop from here.
   const loopFrame = Math.min(frameCount, Math.round(loopPointSeconds(channels, bpm) * RATE));
 
@@ -145,7 +149,7 @@ export function buildVGM(channels, bpm, loop = true) {
       write(REG_COARSE[2], (period >> 8) & 0x0f);
       write(REG_VOL[2], decayVol(vol, age));
     }
-    cmds.push(0x62); // wait one frame
+    cmds.push(WAIT); // wait one frame (0x62 = 1/60 s, 0x63 = 1/50 s)
     totalSamples += SAMPLES_PER_FRAME;
   }
   cmds.push(0x66); // end of data

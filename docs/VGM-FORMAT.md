@@ -20,9 +20,9 @@ generate it ourselves** — unlike the proprietary binaries of NDP/PT3/AKG.
 
 1. **Parse** each channel with the shared `parseChannel` (see
    [MML-REFERENCE.md](MML-REFERENCE.md)) into `{ midi, dur, vol }` events.
-2. **Frame grid:** the piece is rendered at **60 Hz** (NTSC). Each note event
-   is painted onto the frames it spans (`round(startSec × 60)` …
-   `round(endSec × 60)`).
+2. **Frame grid:** the piece is rendered at **60 Hz** (NTSC) or **50 Hz** (PAL),
+   selectable in the UI (*Refresh rate*). Each note event is painted onto the
+   frames it spans (`round(startSec × rate)` … `round(endSec × rate)`).
 3. **Per frame**, for each of the 3 channels, the target PSG registers are
    computed and written **only when they change** (keeps files small):
    - tone period (12-bit) → register pair (fine/coarse),
@@ -56,6 +56,7 @@ intro). The hardware envelope (R11–R13) is still unused; silence is volume 0.
 |---------|---------|
 | `A0 RR VV` | Write AY-3-8910 register `RR` = `VV` |
 | `62` | Wait 735 samples (1 frame @ 60 Hz) |
+| `63` | Wait 882 samples (1 frame @ 50 Hz) |
 | `66` | End of sound data |
 
 ### Header fields set (VGM v1.51)
@@ -172,7 +173,11 @@ exploit FM synthesis.
 
 ## Current limitations
 
-- 60 Hz (NTSC) only; no 50 Hz (PAL) variant yet.
-- No sound effects (SFX) layer, and the PSG hardware envelope (R13) is unused.
+- Both **60 Hz (NTSC)** and **50 Hz (PAL)** are supported (*Refresh rate*). lVGM
+  carries the rate as a header flag that MSXgl's `lvgm_player` honors; a standard
+  `.vgm` follows the machine's own rate (`Sys_Is50Hz()`), so pick the rate to
+  match the machine it will run on.
+- The PSG hardware envelope (R13) is unused. (Sound effects are a separate
+  feature — the ayFX exporter; see the README.)
 - Volume is written linearly (MML `v1–15` → PSG `0–15`); the PSG's volume curve
   is logarithmic, so loud/soft balance is approximate.

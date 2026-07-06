@@ -33,7 +33,7 @@
         <button type="button" class="ex" data-style="Fanfare / victory">Victory fanfare</button>
       </div>
 
-      <div class="grid2">
+      <div class="grid3">
         <div>
           <label class="lbl" for="chip">Target chip</label>
           <select id="chip">
@@ -47,6 +47,13 @@
             <option value="slow">Slow (60–80 BPM)</option>
             <option value="medium" selected>Medium (90–110 BPM)</option>
             <option value="fast">Fast (130–160 BPM)</option>
+          </select>
+        </div>
+        <div>
+          <label class="lbl" for="hz">Refresh rate</label>
+          <select id="hz">
+            <option value="60" selected>60 Hz (NTSC)</option>
+            <option value="50">50 Hz (PAL)</option>
           </select>
         </div>
       </div>
@@ -140,7 +147,7 @@
       <pre id="mml"></pre>
       <p id="note" class="note" aria-live="polite"></p>
       <p id="syncInfo" class="note" aria-live="polite"></p>
-      <p class="hint"><strong>.vgm</strong> → plays directly on MSXgl's <code>vgm_player</code>, no Windows tool needed. The <em>Target chip</em> selector decides the format: <strong>PSG</strong> (AY-3-8910 square waves) or <strong>MSX-Music</strong> (YM2413 FM — pick the FM voices above). <strong>.mml</strong> → for the NDP editor route. In-browser playback emulates the PSG only; FM is auditioned via Preview or on real MSXgl. See <code>msxgl-example/</code> to build a test ROM. <strong>Download .lvgm</strong> (compact MSX-optimized VGM, ~75–85% smaller) appears only when the server is started with <code>MSXZIP</code> configured — see the README.</p>
+      <p class="hint"><strong>.vgm</strong> → plays directly on MSXgl's <code>vgm_player</code>, no Windows tool needed. The <em>Target chip</em> selector decides the format: <strong>PSG</strong> (AY-3-8910 square waves) or <strong>MSX-Music</strong> (YM2413 FM — pick the FM voices above). <strong>.mml</strong> → for the NDP editor route. The <em>Refresh rate</em> sets the export timing — <strong>60 Hz</strong> (NTSC) or <strong>50 Hz</strong> (PAL); lVGM carries the rate flag so MSXgl plays it at the right speed (standard <code>.vgm</code> follows the machine). In-browser playback emulates the PSG only; FM is auditioned via Preview or on real MSXgl. See <code>msxgl-example/</code> to build a test ROM. <strong>Download .lvgm</strong> (compact MSX-optimized VGM, ~75–85% smaller) appears only when the server is started with <code>MSXZIP</code> configured — see the README.</p>
     </section>
 
     <section class="card">

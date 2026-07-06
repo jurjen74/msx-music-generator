@@ -81,8 +81,8 @@ exporter call `parseChannel`, so what you hear in preview is what gets encoded.
   point (`/`). `play(channels, bpm, loop)`, `stop()`, `onEnd`, `onLoop`.
 
 ### `public/vgm.js`
-- `buildVGM(channels, bpm, loop)` → `Uint8Array` of a complete PSG VGM file.
-  Renders the parsed events onto a 60 Hz frame grid and encodes PSG register
+- `buildVGM(channels, bpm, loop, hz)` → `Uint8Array` of a complete PSG VGM file.
+  Renders the parsed events onto a 50/60 Hz frame grid and encodes PSG register
   writes, with per-note **decay**, **vibrato** (period modulation), **drums**
   (Channel D on the noise generator, ducking the bass), and a **loop point**.
   Full details in [VGM-FORMAT.md](VGM-FORMAT.md).

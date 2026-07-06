@@ -73,6 +73,11 @@ function startBtnTimer(btn, label) {
 function isMSXMusic() {
   return $("chip").value === "MSX-Music";
 }
+// Export frame rate: 60 (NTSC) or 50 (PAL). Affects .vgm / .lvgm timing only;
+// the in-browser preview is tempo-based and sounds the same either way.
+function hz() {
+  return $("hz").value === "50" ? 50 : 60;
+}
 function getInstruments() {
   return [Number($("instA").value), Number($("instB").value), Number($("instC").value)];
 }
@@ -91,8 +96,8 @@ updateChipUI();
 // Build the right VGM bytes for the currently selected chip.
 function vgmBytes() {
   return isMSXMusic()
-    ? buildOPLLfromMML(current.channels, current.tempo, true, getInstruments())
-    : buildVGM(current.channels, current.tempo, true);
+    ? buildOPLLfromMML(current.channels, current.tempo, true, getInstruments(), hz())
+    : buildVGM(current.channels, current.tempo, true, hz());
 }
 
 function setError(msg) {
@@ -328,7 +333,7 @@ function playVgm() {
   if (!current || isMSXMusic()) return; // FM: button is disabled (see updateChipUI)
   stopAll();
   try {
-    const bytes = buildVGM(current.channels, current.tempo, true);
+    const bytes = buildVGM(current.channels, current.tempo, true, hz());
     vgmPlayer.onEnd = () => stopAll();
     const cycle = vgmPlayer.play(bytes, true);
     if (cycle > 0) startTransport(vgmPlayer, cycle, "exported .vgm", null);
@@ -351,7 +356,7 @@ function copy() {
 function baseName() {
   const chip = isMSXMusic() ? "fm" : "psg";
   const stem = `${$("style").value} ${$("key").value}`.replace(/[^a-z0-9]+/gi, "_").toLowerCase() || "msx_music";
-  return `${stem}_${chip}`;
+  return `${stem}_${chip}${hz() === 50 ? "_50hz" : ""}`;
 }
 
 function saveBlob(blob, filename) {
@@ -382,7 +387,7 @@ function downloadVgm() {
 async function downloadLvgm() {
   if (!current) return;
   try {
-    const res = await fetch("/api/lvgm?freq=60", {
+    const res = await fetch(`/api/lvgm?freq=${hz()}`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: vgmBytes(),

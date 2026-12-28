@@ -22,7 +22,7 @@ const msxzip = process.env.MSXZIP;
 if (!msxzip || !existsSync(msxzip)) {
   console.error(
     "MSXzip not found. Set MSXZIP to the binary in your MSXgl install, e.g.\n" +
-      "  export MSXZIP=~/Repositories/MSXgl-1.4.1/tools/MSXtk/bin/MSXzip\n" +
+      "  export MSXZIP=~/Repositories/MSXgl/tools/MSXtk/bin/MSXzip\n" +
       "(use MSXzip.exe on Windows)."
   );
   process.exit(1);

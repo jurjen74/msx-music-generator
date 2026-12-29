@@ -4,7 +4,7 @@ A small, dependency-free local web app that:
 
 1. **Generates** MSX chiptune as **MML** using Claude,
 2. lets you **preview it in the browser** (Web Audio square-wave synthesis), and
-3. **exports** a ready-to-play `.vgm` (or compact `.lvgm`) for [MSXgl](https://github.com/aoineko-fr/MSXgl)'s `vgm_player` — for either the **PSG** (AY-3-8910 square waves) or **MSX-Music** (YM2413 FM) chip, at **60 Hz (NTSC)** or **50 Hz (PAL)** — a fully macOS-native path with no Windows tools.
+3. **exports** a ready-to-play `.vgm` (or compact `.lvgm`) for [MSXgl](https://github.com/aoineko-fr/MSXgl)'s `vgm_player` — for the **PSG** (AY-3-8910 square waves), **MSX-Music** (YM2413 FM) or **Konami SCC** (K051649 wavetables) chip, at **60 Hz (NTSC)** or **50 Hz (PAL)** — a fully macOS-native path with no Windows tools.
 
 It also generates **PSG sound effects** (laser, coin, explosion, jump…) and exports them as an **[ayFX](https://shiru.untergrund.net/software.shtml) bank** (`.afx` / `.afb`) that plays on MSXgl's native `ayFX_player` — the standard MSX SFX format, and one that mixes over your music on real hardware. Effects are always **PSG** (ayFX has no FM equivalent), but they layer over music on **either** chip — and pairing them with **FM (MSX-Music)** music is the cleanest case, since the effects then have the whole PSG to themselves with no channel contention (see [`s_mymusic_sfx`](msxgl-example/README.md#music--sound-effects-in-one-rom)).
 
@@ -42,7 +42,7 @@ Claude ─→ MML ─→ [app] ─┤             ├─→ MSXgl vgm_player ─
 | [msxgl-example/](msxgl-example/) | Ready-to-build MSXgl ROM that plays an exported `.vgm` (PSG or FM) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code is structured and how to extend it |
 | [docs/MML-REFERENCE.md](docs/MML-REFERENCE.md) | The MML syntax the parser understands |
-| [docs/VGM-FORMAT.md](docs/VGM-FORMAT.md) | How the VGM exporters (PSG + MSX-Music) work + MSXgl integration |
+| [docs/VGM-FORMAT.md](docs/VGM-FORMAT.md) | How the VGM exporters (PSG, MSX-Music, SCC) work + MSXgl integration |
 | [docs/PIPELINE.md](docs/PIPELINE.md) | Why VGM was chosen over NDP/others (the research behind it) |
 | [msxgl_music_context.md](msxgl_music_context.md) | Original project brainstorm and the early NDP pipeline notes (historical) |
 
@@ -111,15 +111,16 @@ The server then exposes `POST /api/lvgm` (the browser sends the VGM bytes, the s
 
 ## Usage
 
-1. **Describe** the music (free-text prompt) and/or pick **chip / tempo / style / key / length**. Choosing **MSX-Music** reveals three **FM voice** pickers (melody / harmony / bass) from the YM2413's built-in instruments. Hit **✨ Improve with AI** to expand a rough idea (or an empty box) into a vivid, composer-ready description.
+1. **Describe** the music (free-text prompt) and/or pick **chip / tempo / style / key / length**. Choosing **MSX-Music** reveals three **FM voice** pickers (melody / harmony / bass) from the YM2413's built-in instruments; choosing **Konami SCC** shows three **SCC wave** pickers (12 waveform presets) and a **melody echo** toggle. Hit **✨ Improve with AI** to expand a rough idea (or an empty box) into a vivid, composer-ready description.
 2. Click **Generate MML music** → Claude returns three channels (A melody, B harmony, C bass), a tempo, and a one-line description.
 3. **Listen** (both loop):
-   - **▶ Preview (MML)** — square-wave rendering directly from the MML (works for either chip).
-   - **▶ Play .vgm** — decodes and plays the *actual exported PSG VGM bytes* to A/B the file. (FM/MSX-Music can't be auditioned in-browser — use Preview, or play the ROM in openMSX.)
+   - **▶ Preview (MML)** — rendering directly from the MML (works for every chip): square waves for PSG/FM, the selected waveforms (and echo) for SCC.
+   - **▶ Play .vgm** — decodes and plays the *actual exported PSG VGM bytes* to A/B the file. (FM/MSX-Music and SCC files can't be played back in-browser — use Preview, or play the ROM in openMSX.)
    - **■ Stop** stops whichever is playing.
 4. **Export** — **Download .vgm** writes the format for the selected chip:
    - **PSG** → standard AY-3-8910 VGM.
    - **MSX-Music** → YM2413 (OPLL) FM VGM, using the chosen instruments.
+   - **Konami SCC** → K051649 wavetable VGM (v1.61): melody / harmony / bass on SCC channels 1–3 with the chosen waveforms, an optional melody echo on channel 4, and drums on the PSG noise channel. Needs an SCC cartridge — `-ext scc` in openMSX.
 
    Then build it into a ROM with the **[msxgl-example](msxgl-example/)**. **Download .mml** / **Copy** is for the NDP editor route.
 
@@ -139,11 +140,12 @@ For shrinking ROMs, **lVGM** is the recommended on-MSX format — see the [examp
 ## Limitations
 
 - **In-browser audio is an approximation.** Preview/Play use `square` oscillators (PSG-style); they verify **pitch, timing, and volume**, not exact chip timbre. **FM (MSX-Music) cannot be previewed in-browser** — audition via Preview (MML) or play the ROM in openMSX/real hardware. For accurate timbre use [Furnace](https://github.com/tildearrow/furnace/releases) or MSXgl.
-- **Export scope:** 3 tone channels (notes, per-channel volume, rests) plus **drums** on a 4th `D` channel (MSX-Music → YM2413 rhythm section; PSG → noise generator over the bass). Also: **vibrato** (`~`), per-note **decay** on PSG (pluck), an optional **loop point** (`/`, intro + looping body), and **mid-track FM instrument changes** (`@n`). Not yet: SFX or PSG hardware envelopes (R13). (See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) to extend, [docs/MML-REFERENCE.md](docs/MML-REFERENCE.md#drums--channel-d) for drum syntax.)
+- **Export scope:** 3 tone channels (notes, per-channel volume, rests) plus **drums** on a 4th `D` channel (MSX-Music → YM2413 rhythm section; PSG → noise generator over the bass; SCC → PSG noise, with the bass untouched on the SCC). Also: **vibrato** (`~`), per-note **decay** on PSG (pluck), an optional **loop point** (`/`, intro + looping body), and **mid-track FM instrument / SCC waveform changes** (`@n`). Not yet: SFX or PSG hardware envelopes (R13). (See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) to extend, [docs/MML-REFERENCE.md](docs/MML-REFERENCE.md#drums--channel-d) for drum syntax.)
+- **SCC uses 4 of its 5 channels** and fixed waveform presets (no custom waveform editor yet); its drums occupy PSG channel C's noise, so ayFX sound effects will briefly cut them. It's plain SCC (K051649), not SCC+.
 - **FM is re-voiced, not FM-composed:** MSX-Music export plays the same notes through FM instruments; it isn't music written to exploit FM specifically.
 - **Longer pieces (≈32+ bars) can desync — auto-aligned on export.** Length goes up to 64 bars (the output budget scales so it isn't truncated), but the longer the piece, the more the model tends to give the three channels slightly different total lengths. Preview and every export **automatically trim all channels to the shortest one**, so the loop always repeats cleanly with no silent gaps; longer channels just lose their tail. The result panel reports each channel's length and the aligned loop length. For the most material, regenerate or pick fewer bars until the channels come out even (it shows "in sync ✓"). For game BGM, a tight 16–32 bar loop that repeats is usually the better choice. Longer tracks also produce bigger data — use **lVGM** (and, for very long music, a larger ROM target or banking).
 - **NDP route** stops at clean `.mml`; producing `.ndp` needs naruto2413's Windows-only NDP editor.
-- **Verified on openMSX** (PSG and MSX-Music via FM-PAC) with the bundled example; test your own tracks the same way.
+- **Verified on openMSX** (PSG, MSX-Music via FM-PAC, and SCC via `-ext scc`) with the bundled example; test your own tracks the same way.
 
 ## Troubleshooting
 

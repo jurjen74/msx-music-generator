@@ -38,7 +38,7 @@ length and shorter channels simply fall silent for the remainder.
 | `l1`–`l16…` | Default length | Length used when a note omits its own: `l8 c d e` = three eighths. |
 | `v1`–`v15` | Volume | Maps to PSG volume 0–15. Default `v11`. Applies to following notes. |
 | `~` | Vibrato on | Following notes get a pitch wobble (~6 Hz). `~0` turns it off. Best on sustained lead notes; the exporters bend the period/F-number per frame (PSG) or bend the OPLL F-number without re-keying (FM). |
-| `@n` | FM instrument | **MSX-Music only.** Switches the OPLL voice (n = 1–15) for following notes on that channel — e.g. a different lead per section. Ignored on PSG. The UI instrument pickers set each channel's *default*; `@n` overrides it mid-track. |
+| `@n` | Instrument | **MSX-Music:** switches the OPLL voice (n = 1–15). **SCC:** switches the waveform (n = 1–12: Square, Pulse 25%, Pulse 12.5%, Sawtooth, Triangle, Sine, Organ, Strings, Brass, Bell, Synth lead, Fat bass). Applies to following notes on that channel — e.g. a different lead per section. Ignored on PSG. The UI instrument pickers set each channel's *default*; `@n` overrides it mid-track. |
 | `t<bpm>` | Tempo | Global; supplied to the parser separately (the `TEMPO:` field). Inline `t` inside a channel is skipped. |
 | `&` | Tie | `c4&c8` joins two **same-pitch** notes into one (durations add). Different pitches play sequentially. |
 | `[ … ]N` | Loop | Repeats the bracketed pattern N times: `[c8 d8]4`. N defaults to **2** if omitted. Nested loops are supported (innermost resolved first). |
@@ -68,12 +68,14 @@ v15 o3 c2 v8 g2                   ; loud C, then quieter G
 
 ## Drums — Channel D
 
-An optional fourth channel `D` adds drums on either chip:
+An optional fourth channel `D` adds drums on every chip:
 - **MSX-Music:** drives the YM2413 **rhythm section** (its own channels 6–8 — the
   melody channels are untouched).
 - **PSG:** rendered on the **noise generator**, overlaid on Channel C, so each hit
   briefly ducks the bass (the classic 3-channel PSG technique). Keep PSG drum
   patterns fairly sparse.
+- **SCC:** the SCC has no noise, so drums play on the **PSG noise generator**
+  (PSG channel C). The bass lives on the SCC, so nothing is ducked.
 
 | Symbol | Drum | YM2413 rhythm bit |
 |--------|------|-------------------|

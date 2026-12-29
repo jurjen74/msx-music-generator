@@ -4,8 +4,9 @@ A minimal [MSXgl](https://github.com/aoineko-fr/MSXgl) project that plays a
 single track exported by the **MSX MML Music Generator** (the web app in the
 parent folder), looping forever. It supports:
 
-- **PSG** (AY-3-8910 square waves) and **MSX-Music** (YM2413 FM — needs the
-  FM-PAC extension when emulating), and
+- **PSG** (AY-3-8910 square waves), **MSX-Music** (YM2413 FM — needs the
+  FM-PAC extension when emulating) and **Konami SCC** (K051649 wavetables — needs
+  an SCC cartridge, `-ext scc`, when emulating), and
 - both **standard VGM** (`s_mymusic`) and compact **lVGM** (`s_mymusic_lvgm`,
   ~55–85% smaller — recommended for real projects), and
 - **multiple tracks in one ROM** with `s_mymusic_multi` (SPACE to switch), and
@@ -104,7 +105,8 @@ openmsx -machine C-BIOS_MSX2+ -ext fmpac -cart prebuilt/s_mymusic_sfx.rom
 
 All verified in openMSX. Sources in `prebuilt/`: `title_screen_fm.vgm` / `.lvgm`
 (the fanfare), `title_screen_psg.lvgm` (the multi's PSG track), and the small
-`demo_psg.*` / `demo_fm.*` C-major reference files.
+`demo_psg.*` / `demo_fm.*` C-major reference files, and `demo_scc.*` — a
+Konami SCC track (run the ROM you build from it with `-ext scc`).
 
 ## Build it yourself — the included demo track
 
@@ -149,8 +151,17 @@ fanfare looping.
    openmsx -machine C-BIOS_MSX2+ -ext fmpac -cart out/s_mymusic.rom
    ```
 
+   For a **Konami SCC** file, plug in an SCC cartridge instead (without it you
+   only hear the PSG drums). A ready-made SCC track is in
+   `prebuilt/demo_scc.vgm` / `prebuilt/demo_scc.lvgm`:
+
+   ```bash
+   openmsx -machine C-BIOS_MSX2+ -ext scc -cart out/s_mymusic.rom
+   ```
+
    The status screen confirms what was detected: `PSG: ✓` for a PSG file, or
-   `MSX-Mus: ✓` for an FM file.
+   `MSX-Mus: ✓` for an FM file, or `SCC: ✓` (plus `PSG: ✓` when it has drums)
+   for an SCC file.
 
 ## Converting an existing PSG file to FM
 

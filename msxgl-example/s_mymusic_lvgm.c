@@ -8,6 +8,7 @@
 //     bash build.sh s_mymusic_lvgm           (Windows: build.bat s_mymusic_lvgm)
 // Run (PSG):       openmsx -machine C-BIOS_MSX2+ -cart out/s_mymusic_lvgm.rom
 // Run (MSX-Music): openmsx -machine C-BIOS_MSX2+ -ext fmpac -cart out/s_mymusic_lvgm.rom
+// Run (SCC):       openmsx -machine C-BIOS_MSX2+ -ext scc -cart out/s_mymusic_lvgm.rom
 // ────────────────────────────────────────────────────────────────────────────
 #include "msxgl.h"
 #include "psg.h"
@@ -62,6 +63,7 @@ void main()
 	Print_DrawFormat("Freq:    %i Hz\n", (g_LVGM_Header->Option & LVGM_OPTION_50HZ) ? 50 : 60);
 	Print_DrawFormat("PSG:     %c\n", (LVGM_GetDevices() & LVGM_CHIP_PSG) ? '\x0C' : '\x0B');
 	Print_DrawFormat("MSX-Mus: %c\n", (LVGM_GetDevices() & LVGM_CHIP_OPLL) ? '\x0C' : '\x0B');
+	Print_DrawFormat("SCC:     %c\n", (LVGM_GetDevices() & LVGM_CHIP_SCC) ? '\x0C' : '\x0B');
 	Print_DrawFormat("Size:    %i bytes\n", (u16)sizeof(g_Music));
 
 	Print_SetPosition(0, 10);

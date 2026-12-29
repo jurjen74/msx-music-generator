@@ -76,7 +76,7 @@ function drumParams(bits) {
 }
 
 // Build a per-frame drum overlay (noise hits with a decay tail) for channel C.
-function drumOverlay(drumMML, bpm, frameCount, rate) {
+export function drumOverlay(drumMML, bpm, frameCount, rate) {
   const overlay = new Array(frameCount).fill(null);
   let t = 0;
   for (const ev of parseDrumChannel(drumMML, bpm)) {

@@ -78,8 +78,8 @@ noise/SFX/envelopes are future work — see [ARCHITECTURE.md](ARCHITECTURE.md)).
 
 - VGM output **byte-validated** against the spec, and **round-trip tested**
   (encode → `decodeVGM` → correct note frequencies/timing).
-- **Confirmed on openMSX:** PSG and MSX-Music (FM, via `-ext fmpac`) VGM and
-  lVGM all play through MSXgl in the bundled [`msxgl-example`](../msxgl-example/)
+- **Confirmed on openMSX:** PSG, MSX-Music (FM, via `-ext fmpac`) and Konami SCC
+  (via `-ext scc`) VGM and lVGM all play through MSXgl in the bundled [`msxgl-example`](../msxgl-example/)
   ROMs (macOS).
 
 ## References

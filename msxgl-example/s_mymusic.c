@@ -1,12 +1,13 @@
 // ────────────────────────────────────────────────────────────────────────────
 // MSXgl example: play a single VGM produced by the MSX MML Music Generator
-// (Claude → MML → VGM). Works with both PSG (AY-3-8910) and MSX-Music (YM2413)
-// VGM files exported by the web app. Loops forever.
+// (Claude → MML → VGM). Works with the PSG (AY-3-8910), MSX-Music (YM2413) and
+// Konami SCC (K051649) VGM files exported by the web app. Loops forever.
 //
 // Build (from MSXgl/projects/samples/, after copying these files there):
 //     bash build.sh s_mymusic
 // Run (PSG):       openmsx -machine C-BIOS_MSX2+ -cart out/s_mymusic.rom
 // Run (MSX-Music): openmsx -machine C-BIOS_MSX2+ -ext fmpac -cart out/s_mymusic.rom
+// Run (SCC):       openmsx -machine C-BIOS_MSX2+ -ext scc -cart out/s_mymusic.rom
 // ────────────────────────────────────────────────────────────────────────────
 #include "msxgl.h"
 #include "psg.h"
@@ -64,6 +65,7 @@ void main()
 		(u8)(g_VGM_Header->Version) & 0xF);
 	Print_DrawFormat("PSG:     %c\n", VGM_ContainsPSG() ? '\x0C' : '\x0B');
 	Print_DrawFormat("MSX-Mus: %c\n", VGM_ContainsMSXMusic() ? '\x0C' : '\x0B');
+	Print_DrawFormat("SCC:     %c\n", VGM_ContainsSCC() ? '\x0C' : '\x0B');
 	Print_DrawFormat("Size:    %i bytes\n", (u16)sizeof(g_Music));
 
 	Print_SetPosition(0, 10);

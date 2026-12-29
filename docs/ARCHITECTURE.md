@@ -17,6 +17,7 @@ msx-music-generator/
 │   ├── player.js          MML parser + Web Audio playback
 │   ├── vgm.js             MML → PSG (AY-3-8910) VGM exporter
 │   ├── vgm-opll.js        MML/PSG → MSX-Music (YM2413 FM) VGM exporter + transcoder
+│   ├── vgm-scc.js         MML → Konami SCC (K051649 wavetable) VGM exporter, PSG-noise drums
 │   └── vgmplay.js         VGM decoder + Web Audio playback (PSG)
 ├── tools/                 Node CLIs: bin2c, vgm2c, vgm-psg2opll, vgm2lvgm (MSXzip wrapper)
 ├── msxgl-example/         ready-to-build MSXgl ROMs (VGM + lVGM) that play an exported track
@@ -87,6 +88,14 @@ exporter call `parseChannel`, so what you hear in preview is what gets encoded.
   (Channel D on the noise generator, ducking the bass), and a **loop point**.
   Full details in [VGM-FORMAT.md](VGM-FORMAT.md).
 
+### `public/vgm-scc.js`
+- Konami SCC (K051649): `buildSCCfromMML(channels, bpm, loop, waves, hz, echo)`,
+  `SCC_WAVES` (12 presets: 32-sample table + a software decay/sustain envelope),
+  `sccPeriodicWave(ctx, inst)` (the same table as a Web Audio `PeriodicWave`, used
+  by the preview). Melody/harmony/bass on SCC channels 1–3, optional melody echo
+  on channel 4, **drums on the PSG noise channel** (so the file carries both
+  chips), `@n` waveform changes, vibrato, and a loop point. Pure (no DOM).
+
 ### `public/vgm-opll.js`
 - MSX-Music (YM2413/OPLL FM): `buildOPLLfromMML(channels, bpm, loop,
   instruments)`, `transcodePsgToOPLL(psgBytes, …)`, `OPLL_INSTRUMENTS` names.
@@ -132,8 +141,8 @@ browser; the parsing/encoding/decoding functions do not.)
 ## Extending
 
 Already built (look at these as patterns): per-note decay, vibrato (`~`), drums
-(Channel D — OPLL rhythm on FM, noise generator on PSG), mid-track FM instruments
-(`@n`), a loop point (`/`), channel auto-alignment, and lVGM export (server
+(Channel D — OPLL rhythm on FM, noise generator on PSG/SCC), mid-track FM
+instruments / SCC waveforms (`@n`), a loop point (`/`), channel auto-alignment, and lVGM export (server
 `/api/lvgm` via MSXgl's MSXzip + `tools/vgm2lvgm.mjs`).
 
 Remaining ideas:

@@ -2,6 +2,7 @@ import { MMLPlayer, parseChannel, loopPointSeconds } from "./player.js";
 import { buildVGM } from "./vgm.js";
 import { VGMPlayer } from "./vgmplay.js";
 import { buildOPLLfromMML, OPLL_INSTRUMENTS, DEFAULT_INSTRUMENTS } from "./vgm-opll.js";
+import { buildSCCfromMML, sccPeriodicWave, echoSeconds, ECHO_LEVEL, SCC_WAVE_NAMES, DEFAULT_SCC_WAVES } from "./vgm-scc.js";
 import { buildAFXfromDescriptor, buildAFB, AYFXPlayer } from "./ayfx.js";
 
 const STYLES = [
@@ -28,12 +29,26 @@ let current = null; // { channels, tempo, note, mml }
 $("style").innerHTML = STYLES.map((s) => `<option>${s}</option>`).join("");
 $("key").innerHTML = KEYS.map((k) => `<option>${k}</option>`).join("");
 
-// FM instrument pickers (OPLL built-in voices 1..15)
-const instOptions = OPLL_INSTRUMENTS.map((n, i) => (i === 0 ? "" : `<option value="${i}">${n}</option>`)).join("");
-["instA", "instB", "instC"].forEach((id, c) => {
-  $(id).innerHTML = instOptions;
-  $(id).value = String(DEFAULT_INSTRUMENTS[c]);
-});
+// Voice pickers, shared by the two chips that have selectable timbres:
+// MSX-Music (OPLL built-in voices 1..15) and SCC (waveform presets).
+const INST_IDS = ["instA", "instB", "instC"];
+const VOICES = {
+  "MSX-Music": { label: "FM voice", names: OPLL_INSTRUMENTS, picked: [...DEFAULT_INSTRUMENTS] },
+  SCC: { label: "SCC wave", names: SCC_WAVE_NAMES, picked: [...DEFAULT_SCC_WAVES] },
+};
+let voiceChip = null; // which chip the pickers currently show
+function fillVoicePickers(chip) {
+  if (voiceChip) VOICES[voiceChip].picked = getInstruments(); // remember per chip
+  voiceChip = VOICES[chip] ? chip : null;
+  if (!voiceChip) return;
+  const { label, names, picked } = VOICES[chip];
+  const options = names.map((n, i) => (i === 0 ? "" : `<option value="${i}">${n}</option>`)).join("");
+  INST_IDS.forEach((id, c) => {
+    $(id).innerHTML = options;
+    $(id).value = String(picked[c]);
+    $(id + "Lbl").textContent = `${label} — ${["melody (A)", "harmony (B)", "bass (C)"][c]}`;
+  });
+}
 
 // ── Theme ──────────────────────────────────────────────────────────────────
 function applyTheme(t) {
@@ -73,6 +88,9 @@ function startBtnTimer(btn, label) {
 function isMSXMusic() {
   return $("chip").value === "MSX-Music";
 }
+function isSCC() {
+  return $("chip").value === "SCC";
+}
 // Export frame rate: 60 (NTSC) or 50 (PAL). Affects .vgm / .lvgm timing only;
 // the in-browser preview is tempo-based and sounds the same either way.
 function hz() {
@@ -82,19 +100,22 @@ function getInstruments() {
   return [Number($("instA").value), Number($("instB").value), Number($("instC").value)];
 }
 function updateChipUI() {
-  const fm = isMSXMusic();
-  $("instRow").classList.toggle("hidden", !fm);
-  // FM can't be auditioned by the in-browser PSG .vgm player — disable that
-  // button (with a hint) rather than letting it error on click.
+  const chip = $("chip").value;
+  fillVoicePickers(chip);
+  $("instRow").classList.toggle("hidden", !VOICES[chip]);
+  $("echoRow").classList.toggle("hidden", !isSCC());
+  // The in-browser .vgm player only emulates the PSG — disable that button
+  // (with a hint) for FM / SCC rather than letting it error on click.
   const pv = $("playVgm");
-  pv.disabled = fm;
-  pv.title = fm ? "FM can't preview in-browser — use ▶ Preview (MML), then export and play in MSXgl / openMSX." : "";
+  pv.disabled = chip !== "PSG";
+  pv.title = chip === "PSG" ? "" : `${chip} can't play the .vgm in-browser — use ▶ Preview (MML), then export and play in MSXgl / openMSX.`;
 }
 $("chip").addEventListener("change", updateChipUI);
 updateChipUI();
 
 // Build the right VGM bytes for the currently selected chip.
 function vgmBytes() {
+  if (isSCC()) return buildSCCfromMML(current.channels, current.tempo, true, getInstruments(), hz(), $("sccEcho").checked);
   return isMSXMusic()
     ? buildOPLLfromMML(current.channels, current.tempo, true, getInstruments(), hz())
     : buildVGM(current.channels, current.tempo, true, hz());
@@ -187,7 +208,7 @@ function startTransport(pl, cycle, label, loopChannels) {
 
 function setPlaying(on, label) {
   $("play").disabled = on;
-  $("playVgm").disabled = on || isMSXMusic();
+  $("playVgm").disabled = on || $("chip").value !== "PSG";
   const chip = $("loopState");
   if (on && label) { chip.textContent = `▶ ${label}`; chip.classList.remove("hidden"); }
   else chip.classList.add("hidden");
@@ -324,13 +345,22 @@ function play() {
   if (!current) return;
   stopAll();
   player.onEnd = () => stopAll();
-  const cycle = player.play(current.channels, current.tempo, true);
+  // SCC: preview with the selected waveforms (and echo) instead of PSG squares.
+  let opts = {};
+  if (isSCC()) {
+    const waves = getInstruments();
+    opts = {
+      timbre: (ctx, ch, inst) => sccPeriodicWave(ctx, inst ?? waves[ch]),
+      echo: $("sccEcho").checked ? { delay: echoSeconds(current.tempo), level: ECHO_LEVEL } : null,
+    };
+  }
+  const cycle = player.play(current.channels, current.tempo, true, opts);
   if (cycle > 0) startTransport(player, cycle, "MML preview", current.channels);
   else setError("Nothing playable was parsed from this MML.");
 }
 
 function playVgm() {
-  if (!current || isMSXMusic()) return; // FM: button is disabled (see updateChipUI)
+  if (!current || $("chip").value !== "PSG") return; // FM / SCC: button is disabled (see updateChipUI)
   stopAll();
   try {
     const bytes = buildVGM(current.channels, current.tempo, true, hz());
@@ -354,7 +384,7 @@ function copy() {
 }
 
 function baseName() {
-  const chip = isMSXMusic() ? "fm" : "psg";
+  const chip = isSCC() ? "scc" : isMSXMusic() ? "fm" : "psg";
   const stem = `${$("style").value} ${$("key").value}`.replace(/[^a-z0-9]+/gi, "_").toLowerCase() || "msx_music";
   return `${stem}_${chip}${hz() === 50 ? "_50hz" : ""}`;
 }

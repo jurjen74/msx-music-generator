@@ -116,6 +116,9 @@ code {
 
 .field-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .field-head .lbl { margin-bottom: 0; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 14px; cursor: pointer; }
+.check input { width: auto; margin: 0; }
+.check .dim { color: var(--muted); }
 
 textarea, select, input[type="text"] {
   width: 100%;

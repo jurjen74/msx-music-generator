@@ -216,11 +216,13 @@ export class MMLPlayer {
     this.onLoop = null;
   }
 
-  _scheduleNote(midi, vol, start, dur, vib = false) {
+  // `wave` (optional PeriodicWave) replaces the default PSG square wave.
+  _scheduleNote(midi, vol, start, dur, vib = false, wave = null) {
     const freq = 440 * Math.pow(2, (midi - 69) / 12);
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = "square";
+    if (wave) osc.setPeriodicWave(wave);
+    else osc.type = "square";
     osc.frequency.value = freq;
 
     // Vibrato: a small pitch LFO that fades in shortly after the attack.
@@ -286,8 +288,11 @@ export class MMLPlayer {
     if (bits & 0x02) noise("highpass", 6000, 0.25, 0.4);   // cymbal
   }
 
-  // channels: { A, B, C, D? } raw MML strings; bpm number; loop boolean
-  play(channels, bpm, loop = true) {
+  // channels: { A, B, C, D? } raw MML strings; bpm number; loop boolean.
+  // opts (optional, for wavetable chips):
+  //   timbre(ctx, channelIndex, inst) -> PeriodicWave | null   per-note waveform
+  //   echo { delay (s), level (0-1) }                           soft double of the melody
+  play(channels, bpm, loop = true, opts = {}) {
     this.stop();
     this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     this.master = this.ctx.createGain();
@@ -310,12 +315,25 @@ export class MMLPlayer {
 
     // Flatten notes to absolute start times within the cycle.
     const notes = [];
-    for (const ev of parsed) {
+    // Cache one PeriodicWave per (channel default | "@n" override) for this context.
+    const waveCache = new Map();
+    const timbre = (ch, inst) => {
+      if (!opts.timbre) return null;
+      const key = `${ch}:${inst ?? ""}`;
+      if (!waveCache.has(key)) waveCache.set(key, opts.timbre(this.ctx, ch, inst ?? null));
+      return waveCache.get(key);
+    };
+    parsed.forEach((ev, ch) => {
       let t = 0;
       for (const n of ev) {
-        if (n.midi != null) notes.push({ start: t, midi: n.midi, vol: n.vol, dur: n.dur, vib: n.vib });
+        if (n.midi != null) notes.push({ start: t, midi: n.midi, vol: n.vol, dur: n.dur, vib: n.vib, wave: timbre(ch, n.inst), ch0: ch === 0 });
         t += n.dur;
       }
+    });
+    if (opts.echo) {
+      const { delay, level } = opts.echo;
+      for (const n of notes.filter((n) => n.ch0 && n.start + delay < cycle))
+        notes.push({ ...n, ch0: false, start: n.start + delay, vol: n.vol * level, dur: Math.min(n.dur, cycle - n.start - delay) });
     }
     // Drums (Channel D): onset times within the cycle.
     const drumHits = [];
@@ -333,7 +351,7 @@ export class MMLPlayer {
 
     const scheduleSegment = (base, fromTime) => {
       for (const n of notes)
-        if (n.start >= fromTime - 1e-6) this._scheduleNote(n.midi, n.vol, base + (n.start - fromTime), n.dur, n.vib);
+        if (n.start >= fromTime - 1e-6) this._scheduleNote(n.midi, n.vol, base + (n.start - fromTime), n.dur, n.vib, n.wave);
       for (const d of drumHits)
         if (d.t >= fromTime - 1e-6) this._scheduleDrum(d.bits, base + (d.t - fromTime));
     };

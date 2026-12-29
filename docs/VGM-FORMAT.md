@@ -116,8 +116,8 @@ Data begins at `0x100`.
 **lVGM** ("light VGM") is an MSX-optimized, compressed VGM played by MSXgl's
 `vgm/lvgm_player`. It's the recommended on-MSX format because VGM register logs
 are bulky — in our demo it shrinks PSG **629 → 92 bytes** and FM **812 → 187**
-(≈ 55–85%, less on varied music). It supports both PSG and MSX-Music (`LVGM_USE_PSG` /
-`LVGM_USE_MSXMUSIC`).
+(≈ 55–85%, less on varied music). It supports PSG, MSX-Music and SCC (`LVGM_USE_PSG` /
+`LVGM_USE_MSXMUSIC` / `LVGM_USE_SCC`).
 
 We **don't reimplement** the lVGM encoder (its variable-length opcode format is
 intricate); instead we use MSXgl's own, guaranteed-correct **MSXzip** converter:
@@ -170,6 +170,40 @@ In openMSX the machine needs the YM2413 — add `-ext fmpac`. The bundled
 
 Note: this **re-voices** the same notes through FM; it is not music composed to
 exploit FM synthesis.
+
+## Konami SCC (K051649) export
+
+Selecting **Konami SCC** exports a wavetable VGM, implemented in
+`public/vgm-scc.js`. The SCC has 5 channels, each looping a 32-sample signed
+8-bit waveform, with a 12-bit period and a 4-bit linear volume — no noise and no
+envelopes. So, as on the Konami cartridges, it is paired with the PSG:
+
+| Part | Chip / channel |
+|------|----------------|
+| Melody (A), harmony (B), bass (C) | SCC channels 1 / 2 / 3 |
+| Melody echo (optional) | SCC channel 4 — the lead, one 16th note later at ~45% volume |
+| Drums (D) | PSG noise on channel C (mixer `0x1F`: all tones off) |
+
+- **Commands:** `0xD2 PP RR VV` — port 0 = waveform (`RR` = channel×32 + sample),
+  1 = period (`RR` = channel×2 low / +1 high), 2 = volume, 3 = channel enable.
+- **Header:** version **1.61**, K051649 clock at `0x9C` = 1789772 (bit 31 clear =
+  plain SCC). The AY8910 clock at `0x74` is only set when the track has drums.
+- **Pitch:** `period = round(3579545 / (32 × freq)) − 1` — the same pitch as PSG
+  period + 1.
+- **Waveforms:** 12 presets (`SCC_WAVES`), each with a small software envelope
+  (decay frames + sustain level) written through the volume register. A channel's
+  32 waveform bytes are written when its preset changes (`@n`), not per note.
+- **Vibrato / loop point:** as on the other chips (period bend per frame; `/` sets
+  the loop offset and forces a full register re-write at the seam).
+
+Function: `buildSCCfromMML(channels, bpm, loop, waves, hz, echo)`. Default waves
+are `[Synth lead, Organ, Fat bass]`.
+
+**Playback:** MSXgl's `vgm_player` / `lvgm_player` play it when built with
+`VGM_USE_SCC` / `LVGM_USE_SCC` and the `scc` module linked, and the program calls
+`SCC_Initialize()` (the samples use `SCC_SLOT_AUTO` to find the cartridge). In
+openMSX add `-ext scc`; without it you only hear the PSG drums. The bundled
+[`msxgl-example`](../msxgl-example/) ROMs already do all of this.
 
 ## Current limitations
 

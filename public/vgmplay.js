@@ -50,6 +50,8 @@ export function decodeVGM(u8) {
       i += 2;
     } else if (cmd === 0x4f || cmd === 0x50) {
       i += 1;
+    } else if (cmd >= 0xc0 && cmd <= 0xdf) {
+      i += 3; // 3-operand chip writes, e.g. 0xD2 = Konami SCC (not emulated here)
     } else {
       break; // unknown — stop safely
     }

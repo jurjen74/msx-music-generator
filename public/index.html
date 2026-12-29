@@ -14,7 +14,7 @@
         <h1>MSX Music Generator</h1>
         <button id="themeToggle" class="theme-toggle" type="button" title="Toggle light / dark theme" aria-label="Toggle light or dark theme">🌙</button>
       </div>
-      <p class="sub">Generate MSX chiptune with Claude, preview it in the browser, and export a <code>.vgm</code> / <code>.lvgm</code> for the PSG or MSX-Music chip — playable on MSXgl.</p>
+      <p class="sub">Generate MSX chiptune with Claude, preview it in the browser, and export a <code>.vgm</code> / <code>.lvgm</code> for the PSG, MSX-Music or Konami SCC chip — playable on MSXgl.</p>
     </header>
 
     <section class="card">
@@ -39,6 +39,7 @@
           <select id="chip">
             <option value="PSG">PSG (AY-3-8910) — built-in</option>
             <option value="MSX-Music">MSX-Music (OPLL / FM-PAC)</option>
+            <option value="SCC">Konami SCC (K051649) + PSG drums</option>
           </select>
         </div>
         <div>
@@ -81,18 +82,23 @@
 
       <div id="instRow" class="grid3 hidden">
         <div>
-          <label class="lbl" for="instA">FM voice — melody (A)</label>
+          <label class="lbl" id="instALbl" for="instA">FM voice — melody (A)</label>
           <select id="instA"></select>
         </div>
         <div>
-          <label class="lbl" for="instB">FM voice — harmony (B)</label>
+          <label class="lbl" id="instBLbl" for="instB">FM voice — harmony (B)</label>
           <select id="instB"></select>
         </div>
         <div>
-          <label class="lbl" for="instC">FM voice — bass (C)</label>
+          <label class="lbl" id="instCLbl" for="instC">FM voice — bass (C)</label>
           <select id="instC"></select>
         </div>
       </div>
+
+      <label id="echoRow" class="check hidden">
+        <input id="sccEcho" type="checkbox" checked />
+        Melody echo on SCC channel 4 <span class="dim">— a soft delayed double of the lead, for that Konami width</span>
+      </label>
 
       <button id="generate" class="primary">Generate MML music</button>
       <div id="error" class="error hidden" role="alert" aria-live="assertive"></div>
@@ -147,7 +153,7 @@
       <pre id="mml"></pre>
       <p id="note" class="note" aria-live="polite"></p>
       <p id="syncInfo" class="note" aria-live="polite"></p>
-      <p class="hint"><strong>.vgm</strong> → plays directly on MSXgl's <code>vgm_player</code>, no Windows tool needed. The <em>Target chip</em> selector decides the format: <strong>PSG</strong> (AY-3-8910 square waves) or <strong>MSX-Music</strong> (YM2413 FM — pick the FM voices above). <strong>.mml</strong> → for the NDP editor route. The <em>Refresh rate</em> sets the export timing — <strong>60 Hz</strong> (NTSC) or <strong>50 Hz</strong> (PAL); lVGM carries the rate flag so MSXgl plays it at the right speed (standard <code>.vgm</code> follows the machine). In-browser playback emulates the PSG only; FM is auditioned via Preview or on real MSXgl. See <code>msxgl-example/</code> to build a test ROM. <strong>Download .lvgm</strong> (compact MSX-optimized VGM, ~75–85% smaller) appears only when the server is started with <code>MSXZIP</code> configured — see the README.</p>
+      <p class="hint"><strong>.vgm</strong> → plays directly on MSXgl's <code>vgm_player</code>, no Windows tool needed. The <em>Target chip</em> selector decides the format: <strong>PSG</strong> (AY-3-8910 square waves), <strong>MSX-Music</strong> (YM2413 FM — pick the FM voices above) or <strong>Konami SCC</strong> (K051649 wavetables — pick a waveform per channel; drums go to the PSG noise channel). <strong>.mml</strong> → for the NDP editor route. The <em>Refresh rate</em> sets the export timing — <strong>60 Hz</strong> (NTSC) or <strong>50 Hz</strong> (PAL); lVGM carries the rate flag so MSXgl plays it at the right speed (standard <code>.vgm</code> follows the machine). <em>Play .vgm</em> emulates the PSG only; FM is auditioned via Preview or on real MSXgl, and SCC previews with its real waveforms (run the ROM with an SCC cartridge — <code>-ext scc</code> in openMSX). See <code>msxgl-example/</code> to build a test ROM. <strong>Download .lvgm</strong> (compact MSX-optimized VGM, ~75–85% smaller) appears only when the server is started with <code>MSXZIP</code> configured — see the README.</p>
     </section>
 
     <section class="card">
